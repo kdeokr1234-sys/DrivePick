@@ -1,0 +1,49 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>DrivePick · 경로 주변 명소</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px/1.55 'Malgun Gothic',sans-serif;color:#142e49;background:#f4f7fb}header,.row{display:flex;align-items:center;justify-content:space-between;gap:10px}header{padding:14px 26px;border-bottom:1px solid #dbe5ed;background:white}strong{font-size:23px;letter-spacing:-1px;color:#116cdd}header span,small,p{color:#526780}main{display:grid;grid-template-columns:370px 1fr;height:calc(100vh - 65px)}aside{background:white;padding:18px 21px;overflow:auto;border-right:1px solid #d7e1ec}h2,h3,p{margin:0 0 8px}h2{font-size:19px}h3{font-size:15px;margin-top:18px}select,button{border-radius:8px;padding:9px;border:1px solid #d9e2ee;background:white;color:inherit;font:inherit;cursor:pointer}select{width:100%;margin:3px 0}button:hover,.on{background:#e9f3ff;border-color:#2174dc;color:#075cbe}#choices{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}input{width:100%;accent-color:#116cdd}.card{display:block;width:100%;margin:7px 0;text-align:left;padding:11px 12px}.no{background:#1268d8;border-radius:50%;color:white;display:inline-block;text-align:center;font-weight:700;width:23px;line-height:23px;margin-right:7px}.card small{display:block;margin-left:30px}article{padding:20px;display:flex;flex-direction:column;min-width:0;gap:12px}.panel{padding:14px 17px;background:#fff;border:1px solid #dfe7ef;border-radius:13px}#chart{position:relative;flex:1;min-height:275px;overflow:hidden;border-radius:14px;background:#eaf0f3}canvas{position:absolute;width:100%;height:100%}#pins{position:absolute;inset:0;pointer-events:none}#pins button{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;color:white;background:#0867d8;border-radius:50%;font-weight:bold;width:31px;height:31px;padding:0;border:2px solid #fff;box-shadow:0 2px 6px #18304955}#pins .active{background:#e36229;z-index:3;scale:1.1}a{color:#055fbf;text-decoration:none;font-weight:bold}#msg{display:block;min-height:20px;color:#995222}#detail b{font-size:18px}.maplabel{position:absolute;bottom:6px;right:9px;background:#ffffffde;padding:3px 6px;font-size:11px}#summary{font-weight:bold;color:#095fae}#detail{overflow-wrap:anywhere}#detail small{display:block;margin-top:5px}
+@media(max-width:790px){main{display:flex;height:auto;flex-direction:column}article{order:-1;padding:10px}header{padding:9px 14px}#chart{height:320px;flex:none}aside{overflow:visible}header span{font-size:11px}}
+</style>
+<header><strong>DrivePick</strong><span>경로 주변 명소　/　저장 경로 50개로 체험하기</span></header>
+<main><aside><h2>어디까지 달리나요?</h2><p>잠실역과 경기 동부를 잇는 경로예요.</p>
+<select id="dest" aria-label="목적지"></select><div class="row"><select id="mode" aria-label="저장 경로"></select><select id="leg" aria-label="방향"></select></div>
+<h3>어떤 장소가 좋아요?　<small>최대 2개</small></h3><div id="choices"></div><small id="msg"></small>
+<div class="row"><b>경로 주변 탐색 반경</b><b id="radius"></b></div><input id="r" aria-label="반경" type="range" min="100" max="1500" step="100" value="500">
+<div class="row"><h3>가는 순서대로 추천</h3><small id="count"></small></div><div id="cards"></div>
+<small>반경은 경로와 장소 사이의 직선거리예요. 주차·영업·차량 진입 여부는 방문 전에 확인해 주세요.</small></aside>
+<article><div class="panel row"><div><h2 id="title"></h2><div id="summary"></div></div><button id="reset">초기화</button></div>
+<div id="chart"><canvas id="map"></canvas><div id="pins"></div><div class="maplabel">경로 약도 · 북쪽 ↑ · © OpenStreetMap 기여자</div></div>
+<div id="detail" class="panel"></div><small>지도와 장소는 저장된 자료를 활용합니다. 취향을 바꾸면 같은 경로 안에서 명소만 다시 추천합니다. <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OSM</a> · 소상공인시장진흥공단 상가정보 2026.09 · 서울시 관광 문화(건물 좌표 추정) · 경기도 명소 2021.03</small></article></main>
+<script>
+/*ENGINE*/
+const data=/*DATA*/,places=data.places,routes=data.routes,bg=data.bg,find=createPOI(places),$=x=>document.getElementById(x);
+const tags={water:'수변길',forest:'숲길',leisure:'나들이',straight:'직선길',curve:'와인딩',quiet:'한적한 길'};
+let prefs=[],trip,results,selected;
+for(const k of ['dest','mode','leg']){for(const v of new Set(routes.map(x=>x[k])))$(k).add(new Option(v,v));$(k).onchange=update}
+for(const k in tags){const b=document.createElement('button');b.textContent=tags[k];b.dataset.key=k;b.onclick=()=>{if(prefs.includes(k))prefs=prefs.filter(v=>v!==k);else{let o=k==='straight'?'curve':k==='curve'?'straight':'';prefs=prefs.filter(v=>v!==o);if(prefs.length===2){$('msg').textContent='하나를 해제하고 선택해 주세요.';return}prefs.push(k)}update()};$('choices').append(b)}
+function reset(){$('dest').value='양평 두물머리';$('mode').value='수변길';$('leg').value='가는 길';$('r').value=500;prefs=['water','forest'];update()}
+$('reset').onclick=reset;$('r').oninput=update;
+function update(){
+ $('msg').textContent='';for(const b of $('choices').children){b.className=prefs.includes(b.dataset.key)?'on':'';b.setAttribute('aria-pressed',b.className==='on')}
+ trip=routes.find(o=>['dest','mode','leg'].every(k=>o[k]===$(k).value));let r=+$('r').value;$('radius').textContent=r+'m';
+ const ans=find({route:trip.route,preferences:prefs,radius_m:r});results=ans.places;selected=0;
+ $('title').textContent=(trip.leg==='가는 길'?['잠실역',trip.dest]:[trip.dest,'잠실역']).join(' → ');
+ $('summary').textContent=trip.mode+' · '+trip.km+' km　/　주변 '+ans.candidate_count+'곳 중 '+results.length+'곳 추천';
+ $('count').textContent=results.length+'곳';$('cards').replaceChildren();
+ results.forEach((p,i)=>{let b=document.createElement('button');b.className='card';let id=document.createElement('span');id.className='no';id.textContent=i+1;let label=document.createElement('b');label.textContent=p.name;let sm=document.createElement('small');sm.textContent=p.kind+' · 출발 후 '+(p.along_route_m/1000).toFixed(1)+'km · 직선 '+p.distance_from_route_m+'m';b.append(id,label,sm);b.onclick=()=>choose(i);$('cards').append(b)});choose(0)
+}
+function choose(i){selected=i;[...$('cards').children].forEach((b,j)=>b.classList.toggle('on',i===j));let p=results[i],el=$('detail');el.replaceChildren();if(p){let t=document.createElement('b');t.textContent=p.name;let a=document.createElement('a');a.textContent='카카오맵에서 보기 ↗';a.target='_blank';a.rel='noopener';a.href=p.map_url;let row=document.createElement('div');row.className='row';row.append(t,a);let s=document.createElement('small');s.textContent=[p.kind,p.address||p.area,'경로에서 직선 '+p.distance_from_route_m+'m',p.source,'주차 미확인'].join(' · ');el.append(row,s);if(p.info_url?.startsWith('https://korean.visitseoul.net/')){let link=document.createElement('a');link.href=p.info_url;link.textContent='서울관광 안내 ↗';link.target='_blank';link.rel='noopener';el.append(link)}}else el.textContent='가까운 장소가 없어요. 탐색 반경을 늘려보세요.';draw()}
+function draw(){
+ let c=$('map'),w=c.clientWidth,h=c.clientHeight;if(!w||!h)return;let ctx=c.getContext('2d');c.width=w*2;c.height=h*2;ctx.scale(2,2);
+ let all=trip.route.concat(results.map(p=>[p.lon,p.lat])),xx=all.map(p=>p[0]),yy=all.map(p=>p[1]),x0=Math.min(...xx),x1=Math.max(...xx),y0=Math.min(...yy),y1=Math.max(...yy),scale=Math.min((w-92)/((x1-x0)*.79),(h-90)/(y1-y0)),pt=([x,y])=>[w/2+(x-(x0+x1)/2)*scale*.79,h/2-(y-(y0+y1)/2)*scale];
+ function line(xy,col,width,fill=false){ctx.beginPath();xy.forEach((p,i)=>i?ctx.lineTo(...pt(p)):ctx.moveTo(...pt(p)));ctx.lineJoin='round';if(fill){ctx.fillStyle=col;ctx.fill()}else{ctx.lineWidth=width;ctx.strokeStyle=col;ctx.stroke()}}
+ for(let l of bg.water)line(l,'#a6d9f1',1,true);
+ for(let l of bg.roads)line(l,'#fff',2);
+ line(trip.route,'white',8);line(trip.route,'#1762c7',4);
+ for(let i of [0,1]){let [x,y]=pt(i?trip.route.at(-1):trip.route[0]);ctx.fillStyle='#112f45';ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);ctx.fill();ctx.font='bold 13px Malgun Gothic';ctx.fillText(i?'도착':'출발',x-12,y-14)}
+ $('pins').replaceChildren();let used=[];results.forEach((p,i)=>{let [x,y]=pt([p.lon,p.lat]),a=x,b=y;for(let z=0;z<30&&used.some(q=>Math.hypot(q[0]-a,q[1]-b)<34);z++){a=x+Math.cos(z*2.4)*(34+z);b=y+Math.sin(z*2.4)*(34+z);a=Math.max(20,Math.min(w-20,a));b=Math.max(20,Math.min(h-20,b))}
+ used.push([a,b]);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(a,b);ctx.strokeStyle='#34485e';ctx.lineWidth=1;ctx.stroke();
+ let pin=document.createElement('button');pin.textContent=i+1;pin.title=p.name;pin.style.left=a+'px';pin.style.top=b+'px';pin.className=i===selected?'active':'';pin.onclick=()=>choose(i);$('pins').append(pin)})
+}
+reset();window.addEventListener('resize',draw)
+</script></html>
+

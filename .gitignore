@@ -1,0 +1,33 @@
+# 대용량 도로·공간 데이터 (깃에 올리지 않고 공유파일 폴더로 따로 전달)
+*.pbf
+*.gpkg
+*.tif
+*.xlsx
+*.zip
+*.gz
+*.graphml
+gg_east/raw/
+gg_east/data/
+total_data/
+공유1/
+
+# 비밀값·개인 설정
+.env
+.env.*
+!.env.example
+
+# 실행 환경·빌드 결과
+node_modules/
+dist/
+dist-*/
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.bak
+*.bak_*
+
+# 편집기
+.vscode/
+.idea/
+.claude/settings.local.json
