@@ -1,0 +1,359 @@
+--- a/server/rf_trainer_v2.py
++++ b/server/rf_trainer_v2.py
+@@ -1,6 +1,12 @@
+ 
+ from pathlib import Path
+ from threading import RLock
++from contextlib import contextmanager
++from collections import OrderedDict
++from concurrent.futures import ThreadPoolExecutor
++from copy import deepcopy
++from time import monotonic
++import logging
+ 
+ import hashlib
+ import json
+@@ -32,7 +38,60 @@
+ MIN_VALIDATION_GROUPS = 4
+ MIN_MAE_GAIN = 0.05
+ 
+-_LOCK = RLock()
++# Only small cache/queue bookkeeping uses this lock. Training and disk I/O do not.
++_STATE_LOCK = RLock()
++_MEMORY = OrderedDict()
++_KEY_LOCKS = {}
++_INFLIGHT = {}
++_FAILED = OrderedDict()
++MEMORY_LIMIT = 16
++MAX_PENDING = 8  # includes running jobs, per server process
++WORKERS = 2
++RETRY_SECONDS = 5
++_POOL = ThreadPoolExecutor(max_workers=WORKERS, thread_name_prefix="drivepick-rf")
++LOG = logging.getLogger(__name__)
++
++
++@contextmanager
++def _key_lock(path):
++    """Serialize one account/model file, not every account's RF training."""
++    with _STATE_LOCK:
++        lock, count = _KEY_LOCKS.get(path, (RLock(), 0))
++        _KEY_LOCKS[path] = (lock, count + 1)
++    try:
++        with lock:
++            yield
++    finally:
++        with _STATE_LOCK:
++            _, count = _KEY_LOCKS[path]
++            if count == 1:
++                del _KEY_LOCKS[path]
++            else:
++                _KEY_LOCKS[path] = (lock, count - 1)
++
++
++def _remember(path, bundle):
++    with _STATE_LOCK:
++        _MEMORY[path] = bundle
++        _MEMORY.move_to_end(path)
++        while len(_MEMORY) > MEMORY_LIMIT:
++            _MEMORY.popitem(last=False)
++
++
++def _memory_hit(path, signature):
++    with _STATE_LOCK:
++        bundle = _MEMORY.get(path)
++        if bundle is not None and bundle["signature"] == signature:
++            _MEMORY.move_to_end(path)
++            return bundle
++    return None
++
++
++def clear_memory_cache():
++    """Test/maintenance helper: does not remove disk models or ratings."""
++    with _STATE_LOCK:
++        _MEMORY.clear()
++
+ 
+ 
+ def atomic_dump(bundle, path):
+@@ -98,108 +157,131 @@
+     return status
+ 
+ 
+-def train_or_load(user_id, *, rows=None, db_path=None, model_dir=None):
+-
++def _prepare(user_id, rows, db_path, model_dir):
+     if type(user_id) is not int or user_id <= 0:
+         raise ValueError("Invalid user_id")
+-
+-    with _LOCK:
+-
+-        if rows is None:
+-            rows = training_rows(user_id)
+-
+-        status = {
+-            "rating_count": len(rows),
+-            "unique_routes": len({
+-                r["route_id"] for r in rows
+-            }),
+-            "different_ratings": len({
+-                r["stars"] for r in rows
+-            }),
+-            "trip_groups": len({
+-                r["trip_group"] for r in rows
+-            })
+-        }
+-
+-        status["ml_ready"] = (
+-            status["rating_count"] >= MIN_RATINGS
+-            and status["unique_routes"] >= MIN_ROUTES
+-            and status["different_ratings"] >= 2
+-            and status["trip_groups"] >= 2
+-        )
+-
+-        if not status["ml_ready"]:
+-
+-            status["model_state"] = "not_ready"
+-            status["validation_passed"] = False
+-            status["reason"] = "insufficient_feedback"
+-
+-            return None, status
+-
+-        signature = hashlib.sha256(
+-            json.dumps(
+-                [
+-                    str(Path(db_path or DB_PATH).resolve()),
+-                    FEATURES,
+-                    sklearn.__version__,
+-                    create_model().get_params()["rf"].get_params(),
+-                    ["v3_group_kfold_keep_empty", MIN_VALIDATION_GROUPS, MIN_MAE_GAIN],
+-                    rows
+-                ],
+-                sort_keys=True
+-            ).encode()
+-        ).hexdigest()
+-
+-        path = Path(model_dir or MODEL_DIR) / f"user_{user_id}.joblib"
+-
++    if rows is None:
++        rows = training_rows(user_id)
++    status = {
++        "rating_count": len(rows),
++        "unique_routes": len({r["route_id"] for r in rows}),
++        "different_ratings": len({r["stars"] for r in rows}),
++        "trip_groups": len({r["trip_group"] for r in rows}),
++    }
++    status["ml_ready"] = (
++        status["rating_count"] >= MIN_RATINGS
++        and status["unique_routes"] >= MIN_ROUTES
++        and status["different_ratings"] >= 2
++        and status["trip_groups"] >= 2
++    )
++    if not status["ml_ready"]:
++        status.update(model_state="not_ready", validation_passed=False,
++                      reason="insufficient_feedback")
++        return rows, status, None, None
++    # Preserve the original signature so matching validated disk models remain valid.
++    signature = hashlib.sha256(json.dumps([
++        str(Path(db_path or DB_PATH).resolve()),
++        FEATURES, sklearn.__version__,
++        create_model().get_params()["rf"].get_params(),
++        ["v3_group_kfold_keep_empty", MIN_VALIDATION_GROUPS, MIN_MAE_GAIN],
++        rows,
++    ], sort_keys=True).encode()).hexdigest()
++    path = (Path(model_dir or MODEL_DIR) / f"user_{user_id}.joblib").resolve()
++    return rows, status, path, signature
++
++
++def _result(bundle, status, state, source):
++    status = {**status, "model_state": state, "cache_source": source}
++    validation_status(status, deepcopy(bundle["validation"]))
++    return bundle["model"], status
++
++
++def _fit_or_load(rows, status, path, signature):
++    with _key_lock(path):
++        bundle = _memory_hit(path, signature)
++        if bundle is not None:
++            return _result(bundle, status, "cached", "memory")
+         if path.exists():
+-
+             try:
+-                bundle = joblib.load(path)
+-
++                bundle = joblib.load(path)  # trusted, server-owned file only
+                 if bundle["signature"] == signature:
+-
+-                    status["model_state"] = "cached"
+-                    validation_status(status, bundle["validation"])
+-
+-                    return bundle["model"], status
+-
++                    # Access expected fields before caching a possibly malformed file.
++                    result = _result(bundle, status, "cached", "disk")
++                    _remember(path, bundle)
++                    return result
+             except Exception:
+                 pass
+-
+-        X = prepare_features(
+-            pd.DataFrame([
+-                r["features"] for r in rows
+-            ])
+-        )
+-
+-        y = np.array([
+-            r["stars"] for r in rows
+-        ])
+-
+-        groups = [
+-            r["trip_group"] for r in rows
+-        ]
+-
++        X = prepare_features(pd.DataFrame([r["features"] for r in rows]))
++        y = np.array([r["stars"] for r in rows])
++        groups = [r["trip_group"] for r in rows]
+         validation = assess_validation(X, y, groups)
+-
+         model = create_model()
+-
+         model.fit(X, y)
+-
+-        atomic_dump(
+-            {
+-                "signature": signature,
+-                "model": model,
+-                "validation": validation
+-            },
+-            path
+-        )
+-
+-        status["model_state"] = "retrained"
+-        validation_status(status, validation)
+-
+-        return model, status
++        bundle = {"signature": signature, "model": model, "validation": validation}
++        atomic_dump(bundle, path)
++        _remember(path, bundle)
++        return _result(bundle, status, "retrained", "trained")
++
++
++def train_or_load(user_id, *, rows=None, db_path=None, model_dir=None):
++    """Synchronous CLI/evaluation helper. The HTTP API uses get_or_schedule."""
++    rows, status, path, signature = _prepare(user_id, rows, db_path, model_dir)
++    if path is None:
++        return None, status
++    return _fit_or_load(rows, status, path, signature)
++
++
++def _pending(status, state, reason):
++    return None, {**status, "model_state": state, "validation_passed": False,
++                  "reason": reason}
++
++
++def _worker(rows, status, path, signature):
++    try:
++        _fit_or_load(rows, status, path, signature)
++        with _STATE_LOCK:
++            _FAILED.pop(path, None)
++    except Exception:
++        LOG.exception("RF background model unavailable")
++        with _STATE_LOCK:
++            _FAILED[path] = (signature, monotonic())
++            _FAILED.move_to_end(path)
++            while len(_FAILED) > MEMORY_LIMIT:
++                _FAILED.popitem(last=False)
++    finally:
++        with _STATE_LOCK:
++            _INFLIGHT.pop(path, None)
++
++
++def get_or_schedule(user_id, *, rows=None, db_path=None, model_dir=None):
++    """Return only a matching, validated snapshot; queue cold loads/training.
++
++    No stale model is used after feedback changes. At most one job for a given
++    model file is queued/running. A changed snapshot is eligible on the next
++    request after that job finishes. No unbounded queue or model cache.
++    """
++    rows, status, path, signature = _prepare(user_id, rows, db_path, model_dir)
++    if path is None:
++        return None, status
++    with _STATE_LOCK:
++        bundle = _memory_hit(path, signature)
++        if bundle is not None:
++            return _result(bundle, status, "cached", "memory")
++        if path in _INFLIGHT:
++            return _pending(status, "training", "training_pending")
++        failure = _FAILED.get(path)
++        if failure and failure[0] == signature and monotonic() - failure[1] < RETRY_SECONDS:
++            return _pending(status, "failed", "training_failed")
++        if len(_INFLIGHT) >= MAX_PENDING:
++            return _pending(status, "busy", "training_busy")
++        _INFLIGHT[path] = signature
++        try:
++            _POOL.submit(_worker, deepcopy(rows), dict(status), path, signature)
++        except Exception:
++            _INFLIGHT.pop(path, None)
++            LOG.exception("RF background queue unavailable")
++            return _pending(status, "failed", "training_failed")
++    return _pending(status, "training", "training_pending")
+ 
+ 
+ def predict_routes(user_id, candidates):
+--- a/server/rf_server_v2.py
++++ b/server/rf_server_v2.py
+@@ -7,7 +7,7 @@
+ import math
+ import pandas as pd
+ from drivepick_rf_v2 import FEATURES, prepare_features
+-from rf_trainer_v2 import train_or_load, MIN_VALIDATION_GROUPS
++from rf_trainer_v2 import get_or_schedule, MIN_VALIDATION_GROUPS
+ from rf_feedback_v2 import MIN_RATINGS, MIN_ROUTES
+ 
+ 
+@@ -64,7 +64,7 @@
+         return None, {"ml_ready": False, "reason": "guest"}
+     rows = training_rows(db_path, uid)
+     cache = Path(db_path).resolve().parent / 'saved_models' / 'east_rf19_v1' / hashlib.sha256(str(Path(db_path).resolve()).encode()).hexdigest()[:16]
+-    return train_or_load(uid, rows=rows, db_path=db_path, model_dir=cache)
++    return get_or_schedule(uid, rows=rows, db_path=db_path, model_dir=cache)
+ 
+ 
+ def public_status(status, applied=False):
+@@ -87,6 +87,7 @@
+         "validationGroupsRequired": MIN_VALIDATION_GROUPS,
+         "validationGroupsRemaining": max(0, MIN_VALIDATION_GROUPS - groups),
+         "modelState": status.get("model_state", "not_ready"),
++        "cacheSource": status.get("cache_source"),
+         "reason": status.get("reason", "insufficient_feedback"),
+         "validation": status.get("validation"),
+     }
+--- a/tests/test_current_rf.py
++++ b/tests/test_current_rf.py
+@@ -7,6 +7,7 @@
+ import sqlite3
+ from contextlib import closing
+ import json
++import time
+ 
+ ROOT = Path(__file__).resolve().parents[1]
+ for path in (ROOT/'tests'/'reference_db', ROOT/'engine', ROOT/'server'):
+@@ -196,9 +197,18 @@
+                 self.assertEqual(r.status_code,200,r.text)
+         self.assertEqual(len(training_rows(self.db,1)),20)
+         status=self.c.get('/api/personalization/status',headers=self.h).json()
++        self.assertIn(status['modelState'], ('training','cached'))
++        if status['modelState'] == 'training':
++            self.assertFalse(status['validationPassed'])
++            self.assertFalse(status['mlReady'])
++        deadline = time.monotonic()+30
++        while status['modelState'] == 'training' and time.monotonic()<deadline:
++            time.sleep(.05)
++            status=self.c.get('/api/personalization/status',headers=self.h).json()
+         self.assertTrue(status['validationPassed'],status)
+         self.assertEqual(status['validation']['group_overlap'],0)
+-        self.assertEqual(status['modelState'],'retrained')
++        self.assertEqual(status['modelState'],'cached')
++        self.assertEqual(status['cacheSource'],'memory')
+         data=self.search(0)
+         self.assertTrue(data['personalizationApplied'],data['personalization'])
+         self.assertEqual(data['personalization']['modelState'],'cached')

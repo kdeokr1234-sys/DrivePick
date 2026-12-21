@@ -1,0 +1,30 @@
+{
+  "warning": "자가 입력 평가; preview와 driven 분리. 독립 신규 경로/실제 주행 만족도 입증 아님.",
+  "results": [
+    {
+      "participant": "P01",
+      "basis": "preview",
+      "ratings": 30,
+      "groups": 6,
+      "unique_routes": 30,
+      "rating_levels": 4,
+      "status": "evaluated",
+      "fold_count": 5,
+      "group_overlap": 0,
+      "mae": {
+        "rf": 0.6969821428571428,
+        "mean": 0.9453333333333334,
+        "median": 1.1,
+        "preset_median": 1.0333333333333334
+      },
+      "worst_group_mae": 0.9883333333333333,
+      "gate_passed": true,
+      "full_groups_for_top1": 6,
+      "top1_fractional": {
+        "rf": 0.8333333333333334,
+        "preset_median": 0.5333333333333333,
+        "median": 0.5666666666666668
+      }
+    }
+  ]
+}

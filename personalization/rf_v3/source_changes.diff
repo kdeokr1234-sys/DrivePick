@@ -1,0 +1,100 @@
+--- a/server/east_api.py
++++ b/server/east_api.py
+@@ -39,6 +39,7 @@
+             'outing':{'id':'culture','name':'나들이','column':'culture_s','missingPolicy':'null; 관측 점수에만 탐색 보너스'},
+             'limits':{'distanceIncreasePct':30,'estimatedTimeIncreasePct':50},
+             'rfFeatures':['green','water','curve','straight','smooth','tree','culture'],
++            'personalizationFeatures': {'schema': 'east_rf19_v1', 'slots': 19, 'optionalMissing': True},
+             'engine':'east-v2-cpp', 'graph':engine.stats}
+ 
+ 
+@@ -61,6 +62,9 @@
+               'features':features,'reason':'거리·예상 시간 한도 안에서 선호한 도로를 탐색했어요.' if feature else '거리가 가장 짧은 경로예요.',
+               'detourPct':route['detour_pct'],'timeIncreasePct':route['time_increase_pct'],
+               'preferenceImprovement':route.get('preference_improvement')}
++    for key in ('rfFeatures', 'rfFeatureSchema'):
++        if key in route:
++            result[key] = route[key]
+     if shape:
+         result['shapeScore'] = route['scores'][shape]
+     return result
+--- a/server/drivepick_fastapi_rf.py
++++ b/server/drivepick_fastapi_rf.py
+@@ -140,6 +140,9 @@
+             "repeatedRoadPct": repeated,
+             "requestedDurationMin": minutes,
+         })
++        for key in ("rfFeatures", "rfFeatureSchema"):
++            if key in route:
++                cards[-1][key] = route[key]
+         if "loop_options" in route:
+             from east_api import PREFERENCES
+             labels = {key:value[0] for key,value in PREFERENCES.items()}
+@@ -243,6 +246,9 @@
+     def with_rf(payload, account_id):
+         # Cookie profiles are not verified login accounts.
+         uid = account_id if use_account_ids and type(account_id) is int and account_id > 0 else None
++        if east_engine is not None:
++            from rf_east_integration import apply_personalization
++            return apply_personalization(payload, db_path, uid)
+         try:
+             cards, status = predict_routes(db_path, uid, payload["routes"])
+         except (sqlite3.Error, OSError, ValueError, RuntimeError):
+@@ -267,6 +273,12 @@
+ 
+     router = APIRouter()
+     if east_engine is not None:
++        @router.get('/api/personalization/status')
++        def personalization_status(account_id=Depends(resolve_account_id)):
++            from rf_east_integration import status_for_account
++            uid = account_id if use_account_ids and type(account_id) is int and account_id > 0 else None
++            return JSONResponse(status_for_account(db_path, uid), headers={"Cache-Control": "no-store"})
++
+         @router.get('/api/routes/options')
+         @router.get('/api/routes/support')
+         def supported_options():
+--- a/engine/east_engine.py
++++ b/engine/east_engine.py
+@@ -16,6 +16,10 @@
+ from scipy.spatial import cKDTree
+ 
+ from native import NativeSearch
++from rf_east_features import RegionalFeatures, available_optional_columns, SCHEMA as RF_FEATURE_SCHEMA
++import logging
++
++_RF_LOG = logging.getLogger(__name__)
+ 
+ 
+ PREFERENCES = ('curve', 'straight', 'forest', 'water', 'leisure', 'quiet')
+@@ -164,7 +168,14 @@
+         columns = ['id', 'u', 'v', 'oneway', 'highway', 'junction', 'length', 'road_name', 'region',
+                    'is_expwy', 'is_tunnel', 'speed_est', 'narrow_lv', 'alley_stress',
+                    *('pref_' + key for key in PREFERENCES), *RF_COLUMNS.values()]
+-        self.segments = gpd.read_file(self.data_dir / 'total_segments.gpkg', columns=columns)
++        segment_file = self.data_dir / 'total_segments.gpkg'
++        columns += available_optional_columns(segment_file, gpd.read_file)
++        self.segments = gpd.read_file(segment_file, columns=columns)
++        try:
++            self.regional_rf = RegionalFeatures(self.segments)
++        except Exception:
++            _RF_LOG.exception("Regional RF initialization failed; routing remains available")
++            self.regional_rf = None
+         if self.segments.crs.to_epsg() != 5186:
+             self.segments = self.segments.to_crs(5186)
+         self.nodes = gpd.read_file(self.data_dir / 'total_nodes.gpkg', columns=['id', 'lat', 'lon'], ignore_geometry=True)
+@@ -285,6 +296,15 @@
+             'segment_indices': segments.tolist(), 'reversed': self.topology['reverse'][path].tolist(),
+             **self.validate_path(path, source, target),
+         }
++        # Additional metadata only: the selected path and ranking are unchanged.
++        if self.regional_rf is not None:
++            try:
++                rf_features = self.regional_rf.extract(segments, lengths)
++                if rf_features is not None:
++                    card['rfFeatures'] = rf_features
++                    card['rfFeatureSchema'] = RF_FEATURE_SCHEMA
++            except Exception:
++                _RF_LOG.exception("Regional RF features unavailable for candidate")
+         roads = []
+         for name, length in zip(self.road_names[segments], lengths):
+             if roads and roads[-1]['name'] == name:
