@@ -1,0 +1,27 @@
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+
+    container_name: drivepick-backend
+
+    ports:
+      - "127.0.0.1:8767:8767"
+
+    environment:
+      DRIVEPICK_ENGINE: /app/backend/server/east_entry.py
+      DRIVEPICK_EAST_DATA: /app/backend/data/east
+      DRIVEPICK_DB: /app/backend/var/drivepick.sqlite3
+      DRIVEPICK_SECRET: ${DRIVEPICK_SECRET:?Set DRIVEPICK_SECRET in .env}
+
+    volumes:
+      - ./backend/data/east:/app/backend/data/east:ro
+      - ./backend/server/poi_data:/app/backend/server/poi_data:ro
+      - drivepick_data:/app/backend/var
+
+    restart: unless-stopped
+
+volumes:
+  drivepick_data:
