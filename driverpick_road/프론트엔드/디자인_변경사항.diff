@@ -1,0 +1,923 @@
+diff --git a/src/App.jsx b/src/App.jsx
+index f557221..86e6e3c 100644
+--- a/src/App.jsx
++++ b/src/App.jsx
+@@ -8,6 +8,5 @@ import LoopWizard from "./components/LoopWizard";
+ import Logo from "./components/Logo";
+ import UiIcon from "./components/UiIcon";
+-import GuidancePreview from "./components/GuidancePreview";
+-import { buildTrack, pointAtFraction } from "./utils/guidance";
++import { useBottomSheet } from "./utils/useBottomSheet";
+ import Toast from "./components/Toast";
+ import AboutModal from "./components/AboutModal";
+@@ -365,30 +364,5 @@ export default function App() {
+ 
+   const selectedRoute = routes.find((route) => route.id === selectedId) ?? null;
+-  const [guidanceOpen, setGuidanceOpen] = useState(false);
+-  const [guidePlaying, setGuidePlaying] = useState(false);
+-  const [guideProgress, setGuideProgress] = useState(0);
+-  const guideTrack = useMemo(() => selectedRoute ? buildTrack(selectedRoute.coords) : null, [selectedRoute]);
+-  const guidePosition = guidanceOpen ? pointAtFraction(guideTrack, guideProgress) : null;
+-  useEffect(() => {
+-    setGuidanceOpen(false);
+-    setGuidePlaying(false);
+-    setGuideProgress(0);
+-  }, [selectedId, mode, view]);
+-  useEffect(() => {
+-    if (!guidanceOpen || !guidePlaying) return;
+-    const timer = setInterval(() => setGuideProgress(previous => Math.min(1, previous + 1 / 400)), 100);
+-    return () => clearInterval(timer);
+-  }, [guidanceOpen, guidePlaying]);
+-  useEffect(() => { if (guideProgress >= 1) setGuidePlaying(false); }, [guideProgress]);
+-  function startGuidance() {
+-    if (!guideTrack) return;
+-    setGuideProgress(0);
+-    setGuidanceOpen(true);
+-    setGuidePlaying(true);
+-  }
+-  function closeGuidance() {
+-    setGuidanceOpen(false);
+-    setGuidePlaying(false);
+-  }
++  const sheet = useBottomSheet(panelRef, view === "results" && routes.length > 0);   // 모바일 결과: 끌어올리는 시트
+   const localStops = useMemo(() => (showPoi || showParking) && selectedRoute ? findRoutePlaces(selectedRoute,mode==="loop"?loopOptions.prefs:options.prefs) : {places:[],parking_on_route:[]},[showPoi,showParking,selectedRoute,mode,options,loopOptions]);
+ 
+@@ -700,4 +674,5 @@ export default function App() {
+       <main className="main">
+         <aside className="panel" ref={panelRef}>
++          {sheet.enabled && <div className="sheet-handle" {...sheet.handleProps}><span /></div>}
+           {view === "my" ? (
+             <MyRoutesPanel
+@@ -750,6 +725,4 @@ export default function App() {
+               onShare={copyShareLink}
+               onToast={showToast}
+-              onBeginGuide={guideTrack ? startGuidance : null}
+-              guidanceOpen={guidanceOpen}
+               feedback={{
+                 stars: selectedRoute?.routeId ? myStars[selectedRoute.routeId] ?? null : null,
+@@ -990,27 +963,7 @@ export default function App() {
+             parking={showParking?localStops.parking_on_route:[]}
+             hoveredId={hoveredId}
+-            guidePosition={guidePosition}
+             onPopupOpenChange={setMapPopupOpen}
+           />
+-          {guidanceOpen && selectedRoute && <GuidancePreview
+-            route={selectedRoute}
+-            progress={guideProgress}
+-            playing={guidePlaying}
+-            onToggle={() => {
+-              if (guideProgress >= 1) setGuideProgress(0);
+-              setGuidePlaying(value => !value);
+-            }}
+-            onProgress={value => {setGuidePlaying(false);setGuideProgress(value);}}
+-            onClose={closeGuidance}
+-          />}
+         </section>
+-        {view === "results" && guideTrack && <button
+-          type="button"
+-          className="mobile-navigation-start"
+-          onClick={startGuidance}
+-          disabled={guidanceOpen}
+-        >
+-          <UiIcon name="route" size={20} />{guidanceOpen ? "길안내 시연 중" : "길안내 시작"}<UiIcon name="arrow" size={19} />
+-        </button>}
+       </main>
+ 
+diff --git a/src/components/MapView.jsx b/src/components/MapView.jsx
+index ae22a5e..05d8c3d 100644
+--- a/src/components/MapView.jsx
++++ b/src/components/MapView.jsx
+@@ -72,5 +72,18 @@ function FitView({ points, selectedRoute }) {
+   const selectedId = selectedRoute?.id ?? null;
+ 
++  // 지도 칸 크기가 바뀌면(모바일 결과 화면에서 지도가 화면 전체로 커질 때 등) Leaflet에 알려 줌
+   useEffect(() => {
++    if (typeof ResizeObserver !== "function") return undefined;
++    const ro = new ResizeObserver(() => map.invalidateSize({ pan: false }));
++    ro.observe(map.getContainer());
++    return () => ro.disconnect();
++  }, [map]);
++
++  useEffect(() => {
++    map.invalidateSize({ pan: false });
++    // 모바일 결과 화면에서는 아래 시트가 지도를 덮으므로, 경로가 시트 위쪽에 보이게 맞춤
++    const sheet = map.getContainer().closest(".main")?.querySelector(".panel");
++    const covered = sheet && getComputedStyle(sheet).position === "absolute" ? sheet.getBoundingClientRect().height : 0;
++    const fit = (pts, pad, opts = {}) => map.fitBounds(pts, { paddingTopLeft: [pad, pad], paddingBottomRight: [pad, pad + covered], ...opts });
+     if (contentKey !== lastContentKey.current) {
+       lastContentKey.current = contentKey;
+@@ -78,10 +91,10 @@ function FitView({ points, selectedRoute }) {
+         map.setView(points[0], 14);
+       } else if (points.length >= 2) {
+-        map.fitBounds(points, { padding: [60, 60] });
++        fit(points, 60);
+       }
+       return;
+     }
+     if (selectedRoute?.coords?.length >= 2) {
+-      map.fitBounds(selectedRoute.coords, { padding: [70, 70], maxZoom: 15 });
++      fit(selectedRoute.coords, 70, { maxZoom: 15 });
+     }
+     // points·selectedRoute 객체는 매번 새로 만들어지므로, 내용이 바뀐 경우(key)에만 실행
+@@ -114,20 +127,24 @@ function stopIcon(category){
+   });
+ }
+-const GUIDE_ICON = L.divIcon({
+-  className: "marker-icon",
+-  html: `<span class="guide-vehicle">${iconMarkup("traffic", 23)}</span>`,
+-  iconSize: [42,42],
+-  iconAnchor: [21,21],
+-});
++const reduceMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+ 
+-function GuideFollow({ position }) {
+-  const map = useMap();
+-  const active = position !== null;
+-  useEffect(() => { if (active) map.closePopup(); }, [active, map]);
++// 경로 선이 출발지부터 부드럽게 그려지는 효과 (선택 경로가 바뀔 때마다)
++// SVG pathLength=1 로 길이를 고정해 두면, 그리는 중에 지도가 확대·축소돼도 끊기지 않고 이어서 그려짐
++function DrawnPolyline({ delay = 0, duration = 900, ...props }) {
++  const ref = useRef(null);
+   useEffect(() => {
+-    if (position && !map.getBounds().pad(-0.12).contains(position)) map.panInside(position, { padding: [50, 50], animate: false });
+-  }, [position, map]);
+-  return null;
++    const el = ref.current?.getElement?.();
++    if (!el || reduceMotion() || typeof el.animate !== "function") return undefined;
++    el.setAttribute("pathLength", "1");
++    el.style.strokeDasharray = "1 2";
++    const anim = el.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }],
++      { duration, delay, easing: "cubic-bezier(.45,.05,.25,1)", fill: "both" });
++    const done = () => { el.style.strokeDasharray = ""; el.removeAttribute("pathLength"); };
++    anim.onfinish = () => { done(); anim.cancel(); };
++    return () => { anim.cancel(); done(); };
++  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
++  return <Polyline ref={ref} {...props} />;
+ }
++
+ export default function MapView({
+   start,
+@@ -145,5 +162,4 @@ export default function MapView({
+   parking = [],
+   hoveredId = null,
+-  guidePosition = null,
+   onPopupOpenChange,
+ }) {
+@@ -168,5 +184,4 @@ export default function MapView({
+       <FitView points={points} selectedRoute={selectedRoute} />
+       <ClickHandler onMapClick={onMapClick} onPopupOpenChange={onPopupOpenChange} />
+-      <GuideFollow position={guidePosition} />
+ 
+       {/* 선택되지 않은 경로: 얇고 연하게 (테두리 없음) */}
+@@ -204,6 +219,8 @@ export default function MapView({
+       {selectedRoute?.legs?.length === 2 &&
+         selectedRoute.legs.map((leg, index) => (
+-          <Polyline
++          <DrawnPolyline
+             key={`leg-${selectedRoute.id}-${index}`}
++            delay={index * 650}
++            duration={650}
+             positions={leg.coords}
+             pathOptions={{ color: LEG_COLORS[index], weight: index === 0 ? 6 : 5, opacity: 0.95, className: "route-selected" }}
+@@ -212,10 +229,10 @@ export default function MapView({
+               {selectedRoute.name} · {leg.label}
+             </Tooltip>
+-          </Polyline>
++          </DrawnPolyline>
+         ))}
+ 
+       {/* 선택된 경로: 테두리 없이 선명한 한 줄, 맨 위에 그림 */}
+       {selectedRoute && !(selectedRoute.legs?.length === 2) && (
+-        <Polyline
++        <DrawnPolyline
+           key={`selected-${selectedRoute.id}`}
+           positions={selectedRoute.coords}
+@@ -223,5 +240,5 @@ export default function MapView({
+         >
+           <Tooltip sticky>{selectedRoute.name}</Tooltip>
+-        </Polyline>
++        </DrawnPolyline>
+       )}
+ 
+@@ -259,7 +276,4 @@ export default function MapView({
+         </Marker>
+       ))}
+-      {guidePosition && <Marker position={guidePosition} icon={GUIDE_ICON} zIndexOffset={1500}>
+-        <Tooltip direction="top">길안내 차량 위치 시연</Tooltip>
+-      </Marker>}
+ 
+       {start && (
+diff --git a/src/components/ResultsPanel.jsx b/src/components/ResultsPanel.jsx
+index add0475..a898eb7 100644
+--- a/src/components/ResultsPanel.jsx
++++ b/src/components/ResultsPanel.jsx
+@@ -1,3 +1,12 @@
+ import { useState } from "react";
++
++const sceneryBg = (image) => `linear-gradient(0deg,rgba(10,25,19,.72),transparent 64%), url(${image})`;
++
++// 경로를 바꾸면 대표 사진이 이전 사진에서 새 사진으로 부드럽게 넘어감 (이전 사진을 위에 겹쳐 두고 흐리게 사라지게 함)
++function useCrossfade(image) {
++  const [layers, setLayers] = useState({ cur: image, prev: null, n: 0 });
++  if (layers.cur !== image) setLayers({ cur: image, prev: layers.cur, n: layers.n + 1 });
++  return [layers, () => setLayers((l) => ({ ...l, prev: null }))];
++}
+ import RouteList from "./RouteList";
+ import { assignScenery } from "../utils/scenery";
+@@ -74,6 +83,4 @@ export default function ResultsPanel({
+   onShare,
+   onToast,
+-  onBeginGuide,
+-  guidanceOpen = false,
+   loading,
+   feedback, // 별점·저장 (서버에 저장된 경로일 때만 보임)
+@@ -87,4 +94,5 @@ export default function ResultsPanel({
+   const sceneryByRoute = assignScenery(routes);
+   const selectedScenery = selected ? sceneryByRoute.get(selected.id) : null;
++  const [fade, clearFade] = useCrossfade(selectedScenery ?? null);
+   const base = routes.find((route) => route.id === "fastest");
+   const isLoop = mode === "loop";
+@@ -169,5 +177,6 @@ export default function ResultsPanel({
+       {selected && (
+         <div className="selected-summary" style={{ borderColor: getRouteColor(selectedIndex) }}>
+-          <div className="selected-scenery" style={selectedScenery ? { backgroundImage: `linear-gradient(0deg,rgba(10,25,19,.72),transparent 64%), url(${selectedScenery})` } : undefined}>
++          <div className="selected-scenery" style={selectedScenery ? { backgroundImage: sceneryBg(selectedScenery) } : undefined}>
++          {fade.prev && <span key={fade.n} className="scenery-fade" style={{ backgroundImage: sceneryBg(fade.prev) }} onAnimationEnd={clearFade} aria-hidden="true" />}
+           <div className="selected-summary-head">
+             <span className="route-color" style={{ background: getRouteColor(selectedIndex) }} />
+@@ -204,7 +213,4 @@ export default function ResultsPanel({
+             <RouteScoreDetails route={selected} base={comparisonBase} />
+           </details>
+-          {onBeginGuide && <button type="button" className="navigation-start" onClick={onBeginGuide} disabled={guidanceOpen}>
+-            <UiIcon name="route" size={21} /> {guidanceOpen ? "길안내 시연 중" : "길안내 시작"} <UiIcon name="arrow" size={20} />
+-          </button>}
+ 
+           <div className="route-action-buttons">
+diff --git a/src/components/StopPopup.jsx b/src/components/StopPopup.jsx
+index 7147095..755576c 100644
+--- a/src/components/StopPopup.jsx
++++ b/src/components/StopPopup.jsx
+@@ -19,5 +19,5 @@ export default function StopPopup({ place, icon, parking = false }) {
+       {parking && (
+         <dl className="stop-facts">
+-          {place.capacity != null && <div><dt>주차 면수</dt><dd>{place.capacity}면</dd></div>}
++          {place.capacity != null && <div><dt>주차 대수</dt><dd>{place.capacity}대</dd></div>}
+           {(place.fee || place.base) && <div><dt>주차 요금</dt><dd>{[place.fee, place.base].filter(Boolean).join(" · ")}</dd></div>}
+           {place.weekday && <div><dt>평일 운영</dt><dd>{place.weekday}</dd></div>}
+diff --git a/src/App.css b/src/App.css
+index d237e3f..3726311 100644
+--- a/src/App.css
++++ b/src/App.css
+@@ -19,5 +19,5 @@
+ .logo {
+   font-size: 22px;
+-  font-weight: 800;
++  font-weight: 700;
+   color: #1a73e8;
+ }
+@@ -170,5 +170,5 @@
+ .route-name {
+   font-size: 16px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #1f2933;
+ }
+@@ -177,5 +177,5 @@
+   padding: 1px 7px;
+   font-size: 11px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #b45309;
+   background: #fef3c7;
+@@ -193,5 +193,5 @@
+ .route-time {
+   font-size: 22px;
+-  font-weight: 800;
++  font-weight: 700;
+   color: #111827;
+ }
+@@ -235,5 +235,5 @@
+   margin-top: 6px;
+   font-size: 12px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #52606d;
+ }
+@@ -341,5 +341,5 @@
+ .mode-card-title {
+   font-size: 17px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #111827;
+ }
+@@ -401,5 +401,5 @@
+   text-align: center;
+   font-size: 15px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #52606d;
+   border-radius: 9px;
+@@ -425,5 +425,5 @@
+   margin: 0 0 10px;
+   font-size: 17px;
+-  font-weight: 800;
++  font-weight: 700;
+   color: #111827;
+ }
+@@ -452,5 +452,5 @@
+ .place-field-label {
+   font-size: 14px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #1f2933;
+ }
+@@ -460,5 +460,5 @@
+   overflow: hidden;
+   font-size: 16px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #111827;
+   white-space: nowrap;
+@@ -497,5 +497,5 @@
+   padding: 0 16px;
+   font-size: 14px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #ffffff;
+   background: #1a73e8;
+@@ -702,5 +702,5 @@
+ .option-group-title {
+   font-size: 15px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #1f2933;
+ }
+@@ -788,5 +788,5 @@
+   padding: 14px;
+   font-size: 16px;
+-  font-weight: 800;
++  font-weight: 700;
+   color: #ffffff;
+   background: #1a73e8;
+@@ -852,5 +852,5 @@
+   padding: 8px 14px;
+   font-size: 14px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #c2410c;
+   background: #ffffff;
+@@ -924,5 +924,5 @@
+   padding: 2px 8px;
+   font-size: 11px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #ffffff;
+   background: #155cbb;
+@@ -958,5 +958,5 @@
+ .route-preference {
+   padding: 8px 5px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #155cbb;
+   background: #ffffff;
+@@ -1001,5 +1001,5 @@
+   overflow: hidden;
+   font-size: 15px;
+-  font-weight: 700;
++  font-weight: 600;
+   white-space: nowrap;
+   text-overflow: ellipsis;
+@@ -1010,5 +1010,5 @@
+   padding: 8px 12px;
+   font-size: 13px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #1a73e8;
+   background: #ffffff;
+@@ -1082,5 +1082,5 @@
+   overflow: hidden;
+   font-size: 15px;
+-  font-weight: 700;
++  font-weight: 600;
+   white-space: nowrap;
+   text-overflow: ellipsis;
+@@ -1137,5 +1137,5 @@
+   height: 36px;
+   font-size: 13px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #1a73e8;
+   text-decoration: none;
+@@ -1188,5 +1188,5 @@
+ .logo-text {
+   font-size: 21px;
+-  font-weight: 800;
++  font-weight: 700;
+   letter-spacing: -0.3px;
+   color: #1a73e8;
+@@ -1204,5 +1204,5 @@
+   padding: 7px 12px;
+   font-size: 13px;
+-  font-weight: 700;
++  font-weight: 600;
+   border-radius: 8px;
+   cursor: pointer;
+@@ -1292,5 +1292,5 @@
+   padding: 12px 18px;
+   font-size: 14px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #1f2933;
+   background: rgba(255, 255, 255, 0.95);
+@@ -1329,5 +1329,5 @@
+   padding: 6px 10px;
+   font-size: 12px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #b42318;
+   background: #ffffff;
+@@ -1471,5 +1471,5 @@
+ .header-user {
+   font-size: 13px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #1f2933;
+ }
+@@ -1497,5 +1497,5 @@
+   padding: 8px;
+   font-size: 14px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #6b7785;
+   background: none;
+@@ -1523,5 +1523,5 @@
+   gap: 6px;
+   font-size: 13px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #3e4c59;
+ }
+@@ -1554,5 +1554,5 @@
+   padding: 0;
+   font: inherit;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #1a73e8;
+   background: none;
+@@ -1581,5 +1581,5 @@
+   margin-right: 6px;
+   font-size: 12px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #3e4c59;
+ }
+@@ -1607,5 +1607,5 @@
+   padding: 6px 10px;
+   font-size: 12px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #3e4c59;
+   background: #ffffff;
+@@ -1668,5 +1668,5 @@
+ .my-route-name {
+   font-size: 15px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #111827;
+ }
+@@ -1722,5 +1722,5 @@
+   padding: 1px 7px;
+   font-size: 12px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #b54708;
+   background: #fffaeb;
+@@ -1773,5 +1773,5 @@
+   padding: 5px 9px;
+   font-size: 12px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #6b7785;
+   background: #ffffff;
+@@ -1833,5 +1833,5 @@
+   gap: 4px;
+   font-size: 14px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #1f2933;
+ }
+@@ -1875,5 +1875,5 @@
+   padding: 1px 7px;
+   font-size: 12px;
+-  font-weight: 700;
++  font-weight: 600;
+   border-radius: 999px;
+ }
+@@ -1893,5 +1893,5 @@
+   padding: 0 5px;
+   font-size: 10.5px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #b54708;
+   background: #fffaeb;
+@@ -1945,5 +1945,5 @@
+ .wizard-step-num {
+   font-size: 11px;
+-  font-weight: 800;
++  font-weight: 700;
+   color: #8a96a3;
+ }
+@@ -1955,5 +1955,5 @@
+ .wizard-step-title {
+   font-size: 12px;
+-  font-weight: 700;
++  font-weight: 600;
+   line-height: 1.3;
+   color: #3e4c59;
+@@ -1962,5 +1962,5 @@
+ .wizard-num {
+   margin-right: 4px;
+-  font-weight: 800;
++  font-weight: 700;
+   color: #1a73e8;
+ }
+@@ -1980,5 +1980,5 @@
+   gap: 8px;
+   font-size: 14px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #3e4c59;
+ }
+@@ -2072,5 +2072,5 @@
+   gap: 4px;
+   font-size: 14px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #1f2933;
+ }
+@@ -2171,5 +2171,5 @@
+   font: inherit;
+   font-size: 15px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #3e4c59;
+   background: #ffffff;
+@@ -2195,5 +2195,5 @@
+   padding: 2px 9px;
+   font-size: 12px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #1a73e8;
+   background: #eaf2fe;
+@@ -2217,5 +2217,5 @@
+   content: "·";
+   margin-right: 6px;
+-  font-weight: 800;
++  font-weight: 700;
+   color: #1a73e8;
+ }
+@@ -2235,5 +2235,5 @@
+   padding: 8px 12px;
+   font-size: 13px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #1f2933;
+   background: rgba(255, 255, 255, 0.95);
+@@ -2311,5 +2311,5 @@
+   justify-content: space-between;
+   font-size: 12px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #3e4c59;
+ }
+@@ -2377,5 +2377,5 @@
+   font: inherit;
+   font-size: 13px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #0f766e;
+   background: #ecfdf8;
+@@ -2443,5 +2443,5 @@
+   height: 20px;
+   font-size: 11px;
+-  font-weight: 800;
++  font-weight: 700;
+   color: #ffffff;
+   background: #64748b;
+@@ -2506,5 +2506,5 @@
+   font: inherit;
+   font-size: 13px;
+-  font-weight: 700;
++  font-weight: 600;
+   color: #b45309;
+   background: #fff7ed;
+diff --git a/src/preview.css b/src/preview.css
+index fbd582f..ea59483 100644
+--- a/src/preview.css
++++ b/src/preview.css
+@@ -9,5 +9,5 @@
+ body { color: var(--ink); background: #fff; font-family: Pretendard, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; }
+ .header { height: 68px; flex: 0 0 68px; padding: 0 28px; gap: 12px; border-color: var(--line); }
+-.logo-text { color: var(--green); font-size: 29px; font-weight: 850; letter-spacing: -1.2px; }
++.logo-text { color: var(--green); font-size: 29px; font-weight: 700; letter-spacing: -1.2px; }
+ .slogan { display: none; }
+ .header-badge { color: var(--green); background: #eef5f0; font-size: 12px; padding: 4px 9px; }
+@@ -20,5 +20,5 @@ body { color: var(--ink); background: #fff; font-family: Pretendard, "Malgun Got
+ .panel:has(.mode-chooser) { padding: 16px; }
+ .mode-chooser { padding-top: 9px; }
+-.panel .mode-chooser-title { margin: 5px 12px 0; max-width: 9em; font-size: clamp(29px,3.08vw,47px); font-weight: 850; letter-spacing: -.065em; line-height: 1.2; color: #141614; word-break: keep-all; }
++.panel .mode-chooser-title { margin: 5px 12px 0; max-width: 9em; font-size: clamp(29px,3.08vw,47px); font-weight: 700; letter-spacing: -.065em; line-height: 1.2; color: #141614; word-break: keep-all; }
+ .mode-chooser-sub { margin: 13px 12px 26px; color: var(--muted); font-size: 18px; font-weight: 600; letter-spacing: -.035em; }
+ .mode-card-list { gap: 16px; }
+@@ -29,5 +29,5 @@ body { color: var(--ink); background: #fff; font-family: Pretendard, "Malgun Got
+ .mode-card:hover { background-size: cover; box-shadow: 0 7px 18px #0a352b44; }
+ .mode-card-icon,.mode-card-tags { display: none; }
+-.mode-card-title { color: white; font-size: 25px; font-weight: 850; letter-spacing: -.055em; }
++.mode-card-title { color: white; font-size: 25px; font-weight: 700; letter-spacing: -.055em; }
+ .mode-card-desc { color: #fff; font-size: 15px; font-weight: 500; margin-top: 4px; }
+ .mode-card-arrow { width: 43px; height: 43px; flex: none; display: grid; place-items: center; align-self: flex-end; background: #ffffff40; border-radius: 50%; color: white; font-size: 25px; transition: transform .15s; }
+@@ -40,5 +40,5 @@ body { color: var(--ink); background: #fff; font-family: Pretendard, "Malgun Got
+ .results-summary { padding: 5px 2px 10px; background:white; border:0; border-radius:0; }
+ .results-places { gap: 6px; }
+-.results-place-name { font-size: 18px; font-weight: 800; letter-spacing: -.03em; white-space: normal; overflow-wrap: anywhere; }
++.results-place-name { font-size: 18px; font-weight: 700; letter-spacing: -.03em; white-space: normal; overflow-wrap: anywhere; }
+ .results-summary-actions { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+ .edit-button { color: var(--green); border: 1px solid var(--green); padding: 7px 9px; }
+@@ -49,14 +49,14 @@ body { color: var(--ink); background: #fff; font-family: Pretendard, "Malgun Got
+ .selected-scenery { display:flex; align-items:flex-end; justify-content:space-between; position:relative; height: 145px; margin: 0 -9px; padding: 13px 14px; background-color:#47634f; background-size: cover; background-position: center 66%; border-radius: 12px; color:#fff; }
+ .selected-summary-head { flex-wrap: wrap; gap: 7px; min-width: 0; }
+-.selected-summary-name { color: #fff; font-size: 23px; font-weight: 850; text-shadow: 0 1px 4px #172b20; overflow-wrap:anywhere; white-space: normal; }
++.selected-summary-name { color: #fff; font-size: 23px; font-weight: 700; text-shadow: 0 1px 4px #172b20; overflow-wrap:anywhere; white-space: normal; }
+ .selected-summary-label { display: none; }
+ .selected-summary-head .route-color { border: 1px solid #fff; }
+ .scenery-caption { position: absolute; right: 8px; top: 7px; padding: 3px 6px; border-radius: 4px; color: #fff; background: #0007; font-size: 10px; }
+ .selected-summary-stats { gap: 13px; margin-top: 12px; align-items:center; line-height: 1.1; }
+-.selected-summary-stats span:first-child { font-size: 39px; font-weight: 850; letter-spacing: -.055em; }
++.selected-summary-stats span:first-child { font-size: 39px; font-weight: 700; letter-spacing: -.055em; }
+ .selected-summary-stats span:nth-child(2) { font-size: 19px; border-left:1px solid #d1d7d1; padding-left: 13px; color:#4a504d; }
+ .selected-summary-compare { color:#58625e; font-size:13px; margin-top:7px; }
+ .pref-changes { color:#53625a; font-size:12px; }
+-.pref-delta,.route-pref-changes .pref-delta,.pref-changes .pref-delta { background:var(--green-light);color:var(--green);border:0; padding:5px 10px; border-radius:50px; font-weight:700; }
++.pref-delta,.route-pref-changes .pref-delta,.pref-changes .pref-delta { background:var(--green-light);color:var(--green);border:0; padding:5px 10px; border-radius:50px; font-weight:600; }
+ .pref-delta.down,.route-pref-changes .pref-delta.down { background:#f7eee8;color:#845433; }
+ .roadview-toggle { background:var(--green);color:#fff;border-color:var(--green);padding:12px;border-radius:10px;font-size:16px; }
+@@ -70,5 +70,5 @@ body { color: var(--ink); background: #fff; font-family: Pretendard, "Malgun Got
+ .export-button + .export-button { border-left:1px solid #d8ded9; }
+ .export-button:hover,.export-button.primary:hover { background:#edf6ef;color:var(--green); }
+-.results-title { font-size:19px;font-weight:850;color:var(--ink); }
++.results-title { font-size:19px;font-weight:700;color:var(--ink); }
+ .results-count { color:var(--ink); }
+ .route-list { gap: 4px; }
+@@ -88,5 +88,5 @@ body { color: var(--ink); background: #fff; font-family: Pretendard, "Malgun Got
+ .mode-tab.active, .option-card.selected, .pref-card.selected { color:var(--green);border-color:var(--green); }
+ .map-tools { display:grid; grid-template-columns:repeat(2,minmax(94px,1fr)); gap:7px; }
+-.map-tool { font:inherit;font-size:14px;font-weight:750; padding:10px 13px;background:#fff;color:var(--green);border:1px solid #b7c8bc; border-radius:12px; box-shadow:0 2px 7px #143e292b;cursor:pointer; }
++.map-tool { font:inherit;font-size:14px;font-weight:600; padding:10px 13px;background:#fff;color:var(--green);border:1px solid #b7c8bc; border-radius:12px; box-shadow:0 2px 7px #143e292b;cursor:pointer; }
+ .map-tool.on { color:#fff;background:var(--green);border-color:var(--green); }
+ .map-tool.unavailable { color:#53625a; }
+@@ -127,5 +127,5 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible { outline:3
+ .results-places.places-inline { flex-direction:row; flex-wrap:wrap; align-items:center; gap:5px; }
+ .results-places.places-inline .dot { display:none; }
+-.results-places.places-inline .results-place + .results-place::before { content:"→";font-size:20px;font-weight:750;color:var(--ink); }
++.results-places.places-inline .results-place + .results-place::before { content:"→";font-size:20px;font-weight:600;color:var(--ink); }
+ .results-places.places-inline .results-place-name { font-size:21px; }
+ .results-summary { min-height:47px; }
+@@ -137,5 +137,5 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible { outline:3
+ .roadview-toggle { display:flex;align-items:center;justify-content:center;gap:9px; }
+ .roadview-toggle::before { content:none; }
+-.export-note summary { cursor:pointer;color:#53625a;font-weight:650;font-size:11px; }
++.export-note summary { cursor:pointer;color:#53625a;font-weight:600;font-size:11px; }
+ .export-note p { margin:5px 0 0; }
+ .results-title { margin-top:15px; }
+@@ -166,10 +166,10 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible { outline:3
+   margin: 10px 0 6px; padding: 9px 11px; border-radius: 9px;
+   background: #eaf4ed; color: var(--green); font-size: 14px;
+-  font-weight: 700; line-height: 1.45; overflow-wrap: anywhere;
++  font-weight: 600; line-height: 1.45; overflow-wrap: anywhere;
+ }
+ .selected-score-details { margin: 0 0 9px; border-bottom: 1px solid var(--line); }
+ .selected-score-details > summary {
+   cursor: pointer; padding: 6px 3px 8px; color: var(--green);
+-  font-size: 12px; font-weight: 750;
++  font-size: 12px; font-weight: 600;
+ }
+ .selected-score-details > .route-detail { padding-bottom: 12px; }
+@@ -184,8 +184,8 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible { outline:3
+ .score-table { border-collapse: collapse; width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; margin: 5px 0 9px; }
+ .score-table th,.score-table td { padding: 7px 4px; border-bottom: 1px solid #dce5df; text-align: right; }
+-.score-table thead th { color: #586b60; background: #f0f5f1; font-size: 11px; font-weight: 700; white-space: nowrap; }
++.score-table thead th { color: #586b60; background: #f0f5f1; font-size: 11px; font-weight: 600; white-space: nowrap; }
+ .score-table th:first-child { text-align: left; white-space: normal; overflow-wrap: anywhere; }
+-.score-table tbody th { font-weight: 700; color: #263b30; }
+-.score-up { color: #00543c; font-weight: 750; }
+-.score-down { color: #a15634; font-weight: 750; }
++.score-table tbody th { font-weight: 600; color: #263b30; }
++.score-up { color: #00543c; font-weight: 600; }
++.score-down { color: #a15634; font-weight: 600; }
+ summary:focus-visible { outline: 3px solid #4ba885; outline-offset: 2px; border-radius: 4px; }
+diff --git a/src/polished.css b/src/polished.css
+index dd01424..d90ae4c 100644
+--- a/src/polished.css
++++ b/src/polished.css
+@@ -12,9 +12,10 @@
+ body { font-family: Pretendard, "Noto Sans KR", "Malgun Gothic", "Segoe UI", sans-serif; font-size:14px; color:var(--ink); background:var(--surface); }
+ button, input, select { font-family: inherit; }
++b, strong { font-weight:600; }   /* 굵은 글씨는 한 단계만: 강조는 크기와 색으로 */
+ button { -webkit-tap-highlight-color: transparent; }
+ .header { background: #fff; padding: 0 27px; height: 68px; flex-basis: 68px; box-shadow: 0 1px 0 #103a1d10; z-index: 2; }
+ .logo { gap: 7px; }
+-.logo-text { color: var(--green); font-family: "Century Gothic", Inter, "Segoe UI Variable Display", "Segoe UI", sans-serif; font-size:29px; font-weight:700; letter-spacing:-.8px; line-height:1.18; }
+-.header-badge { display:inline-flex; align-items:center; gap:5px; background:#eef4ef; color:#4e6e5a; padding:5px 9px; font-size:11px; font-weight:700; }
++.logo-text { color: var(--green); font-family: "Century Gothic", Inter, "Segoe UI Variable Display", "Segoe UI", sans-serif; font-size:29px; font-weight:600; letter-spacing:-.8px; line-height:1.18; }
++.header-badge { display:inline-flex; align-items:center; gap:5px; background:#eef4ef; color:#4e6e5a; padding:5px 9px; font-size:11px; font-weight:600; }
+ .header-badge::before { content:""; width:6px; height:6px; border-radius:50%; background:#5b9872; }
+ .header-nav { gap:10px; }
+@@ -25,5 +26,5 @@ button { -webkit-tap-highlight-color: transparent; }
+ .panel:has(.mode-chooser) { padding:20px 17px; background:#fafbf9; }
+ .mode-chooser { padding:5px 0 8px; }
+-.panel .mode-chooser-title { margin:6px 11px 0; font-size:clamp(31px,2.85vw,44px); font-weight:850; line-height:1.23; letter-spacing:-.07em; color:#17261e; max-width:9em; }
++.panel .mode-chooser-title { margin:6px 11px 0; font-size:clamp(31px,2.85vw,44px); font-weight:700; line-height:1.23; letter-spacing:-.07em; color:#17261e; max-width:9em; }
+ .mode-chooser-sub { color:#627366; font-size:17px; margin:14px 11px 23px; font-weight:500; }
+ .mode-card-list { gap:14px; }
+@@ -35,5 +36,5 @@ button { -webkit-tap-highlight-color: transparent; }
+ .mode-card:hover { transform:translateY(-2px); box-shadow:0 10px 22px #1d432c35; }
+ .mode-card:hover .mode-card-icon { color:white;background:#0c352dcc; }
+-.mode-card-title { font-size:25px; letter-spacing:-.055em; font-weight:800; text-shadow:0 1px 8px #09201580; }
++.mode-card-title { font-size:25px; letter-spacing:-.055em; font-weight:700; text-shadow:0 1px 8px #09201580; }
+ .mode-card-desc { font-size:14px; color:#f3f7f3; }
+ .mode-card-arrow { width:42px; height:42px; border:1px solid #ffffff60; background:#ffffff2e; backdrop-filter:blur(7px); }
+@@ -53,9 +54,17 @@ button { -webkit-tap-highlight-color: transparent; }
+ .quick-chip { background:#f0f4f1; color:#476354; border-color:#dfe8e0; }
+ .quick-chip:hover { color:var(--green); border-color:#86a891; background:#e9f2eb; }
++/* 장소 검색: 남아 있던 파란색을 초록 테마로 */
++.place-field-row input:focus { border-color:var(--green); box-shadow:0 0 0 3px #07533d1f; outline:none; }
++.search-small { background:var(--green); }
++.search-small:hover { background:var(--green-dark); }
++.place-results li:hover { background:var(--green-light); }
++.pick-button { color:var(--green); border-color:#c5d8ca; }
++.pick-button:hover { border-color:var(--green); background:#f3f8f4; }
++.pick-button.active { color:#fff; background:var(--green); border-color:var(--green); }
+ .pref-card,.waypoint-card,.duration-box { border-color:#dce5de; border-radius:13px; background:#fff; }
+ .pref-card.on,.waypoint-card.on,.chip.on,.wizard-step.on { color:var(--green); background:#e7f2e9; border-color:#75a085; box-shadow:0 1px 4px #214e3520; }
+ .pref-card.on .pref-name,.wizard-step.on .wizard-step-num,.wizard-num { color:var(--green); }
+ .pref-card:hover:not(:disabled),.waypoint-card:hover:not(:disabled) { border-color:#96ad9d; }
+-.pref-name { display:flex; align-items:center; gap:5px; color:#304f3c; font-weight:750; }
++.pref-name { display:flex; align-items:center; gap:5px; color:#304f3c; font-weight:600; }
+ .pref-glyph { flex:none; color:var(--green); }
+ .pref-hint { color:#67796d; }
+@@ -71,5 +80,5 @@ button { -webkit-tap-highlight-color: transparent; }
+ .app-footer { background:#fff; color:#738276; font-size:11px; border-top:1px solid #dae4db; }
+ .results-summary { background:transparent; min-height:47px; padding:2px 2px 9px; }
+-.results-places.places-inline .results-place-name { font-size:21px; color:var(--ink); letter-spacing:-.06em; font-weight:800; }
++.results-places.places-inline .results-place-name { font-size:21px; color:var(--ink); letter-spacing:-.06em; font-weight:700; }
+ .results-places.places-inline .results-place + .results-place::before { color:#759081; font-weight:600; }
+ .edit-button { display:inline-flex; align-items:center; justify-content:center; gap:4px; border-radius:9px; padding:8px 9px; border-color:#c9d9cc; color:#385d46; font-size:12px; background:#fff; }
+@@ -81,23 +90,19 @@ button { -webkit-tap-highlight-color: transparent; }
+ .selected-scenery { height:146px; border-radius:14px; margin:0 -7px; padding:13px 14px; background-position:center 58%; }
+ .selected-summary-head .route-color { border:2px solid #fff; width:13px; height:13px; box-shadow:0 1px 4px #0005; }
+-.selected-summary-name { font-size:22px; letter-spacing:-.045em; font-weight:800; }
++.selected-summary-name { font-size:22px; letter-spacing:-.045em; font-weight:700; }
+ .scenery-caption { font-size:10px; background:#0d241dcc; padding:4px 7px; border-radius:6px; }
+ .selected-summary-stats { align-items:stretch; margin-top:12px; gap:15px; }
+ .selected-summary-stats span { display:block; white-space:nowrap; }
+-.selected-summary-stats span:first-child { font-size:39px; font-weight:850; color:#16291e; letter-spacing:-.07em; }
+-.selected-summary-stats span:nth-child(2) { border-color:#dde7df; display:block; padding-left:17px; font-size:27px; font-weight:720; color:#334b3d; letter-spacing:-.05em; }
+-.selected-summary-stats .stat-label { display:block; margin-bottom:5px; font-size:10px; font-weight:650; letter-spacing:0; color:#7a897e; line-height:1.2; }
+-.selected-summary-stats .stat-unit { font-size:17px; font-weight:650; letter-spacing:0; margin-left:3px; color:#536f5e; }
++.selected-summary-stats span:first-child { font-size:39px; font-weight:700; color:#16291e; letter-spacing:-.07em; }
++.selected-summary-stats span:nth-child(2) { border-color:#dde7df; display:block; padding-left:17px; font-size:27px; font-weight:600; color:#334b3d; letter-spacing:-.05em; }
++.selected-summary-stats .stat-label { display:block; margin-bottom:5px; font-size:10px; font-weight:600; letter-spacing:0; color:#7a897e; line-height:1.2; }
++.selected-summary-stats .stat-unit { font-size:17px; font-weight:600; letter-spacing:0; margin-left:3px; color:#536f5e; }
+ .selected-summary-stats span:nth-child(2) .stat-unit { font-size:13px; }
+ .selected-summary-compare { color:#637369; margin-top:8px; font-size:12px; }
+-.selected-route-description { display:flex; align-items:center; gap:8px; background:#edf5ef; color:#285940; border:1px solid #e0eee3; border-radius:10px; padding:8px 10px; font-size:13px; font-weight:650; margin:9px 0 3px; }
++.selected-route-description { display:flex; align-items:center; gap:8px; background:#edf5ef; color:#285940; border:1px solid #e0eee3; border-radius:10px; padding:8px 10px; font-size:13px; font-weight:600; margin:9px 0 3px; }
+ .selected-route-description svg { flex:none; }
+ .selected-score-details { margin:0 0 8px; border:0; }
+ .selected-score-details > summary { padding:7px 3px; color:#54705d; }
+ .selected-score-details[open] { border-bottom:1px solid var(--line); }
+-.navigation-start { display:flex; align-items:center; justify-content:center; gap:9px; position:relative; width:100%; border:0; border-radius:12px; padding:12px 13px; background:var(--green); color:#fff; font-size:16px; font-weight:800; box-shadow:0 4px 9px #06473330; cursor:pointer; }
+-.navigation-start svg:last-child { position:absolute; right:16px; }
+-.navigation-start:hover { background:var(--green-dark); }
+-.navigation-start:disabled { background:#6b8e78; box-shadow:none; cursor:default; }
+ .route-action-buttons { display:grid; grid-template-columns:1.15fr 1fr; gap:7px; margin-top:8px; }
+ .route-action-buttons .roadview-toggle,.route-action-buttons .traffic-toggle { display:flex; align-items:center; justify-content:center; gap:7px; margin:0; width:100%; min-height:39px; font-size:12px; border:1px solid #dbe5dd; background:#f6f9f6; border-radius:9px; color:#3d614b; padding:7px 5px; }
+@@ -112,5 +117,5 @@ button { -webkit-tap-highlight-color: transparent; }
+ .export-button { gap:5px; height:30px; color:#586c60; font-size:11px; }
+ .export-note { margin-top:5px; }
+-.results-title { display:flex; align-items:center; gap:6px; font-size:18px; margin:16px 2px 9px; color:var(--ink); font-weight:800; }
++.results-title { display:flex; align-items:center; gap:6px; font-size:18px; margin:16px 2px 9px; color:var(--ink); font-weight:700; }
+ .results-count { font-size:13px; font-weight:600; color:#6e8376; }
+ .route-list { gap:7px; }
+@@ -126,5 +131,5 @@ button { -webkit-tap-highlight-color: transparent; }
+ .route-card-body .route-name { color:#233b2b; font-size:14px; letter-spacing:-.035em; }
+ .route-card-body .route-description { color:#66786c; font-size:11px; margin:1px 0; }
+-.route-time { color:#253c2d; font-size:18px; font-weight:800; letter-spacing:-.045em; }
++.route-time { color:#253c2d; font-size:18px; font-weight:700; letter-spacing:-.045em; }
+ .route-distance { color:#65756b; font-size:12px; margin-top:1px; }
+ .route-time-note { color:#8a998e; font-size:9px; }
+@@ -133,5 +138,5 @@ button { -webkit-tap-highlight-color: transparent; }
+ .score-table { border-radius:8px; overflow:hidden; }
+ .map-tools { top:14px; right:14px; gap:4px; padding:5px; background:#fffffff2; border:1px solid #d9e5db; border-radius:14px; box-shadow:0 4px 22px #14352125; grid-template-columns:repeat(2,minmax(94px,1fr)); }
+-.map-tool { display:flex; align-items:center; justify-content:center; gap:7px; padding:8px 11px; min-height:40px; border:1px solid transparent; border-radius:9px; background:transparent; color:#335740; box-shadow:none; font-size:13px; font-weight:750; }
++.map-tool { display:flex; align-items:center; justify-content:center; gap:7px; padding:8px 11px; min-height:40px; border:1px solid transparent; border-radius:9px; background:transparent; color:#335740; box-shadow:none; font-size:13px; font-weight:600; }
+ .map-tool:hover { background:#eaf2eb; }
+ .map-tool.unavailable { color:#6a7c70; }
+@@ -151,5 +156,5 @@ button { -webkit-tap-highlight-color: transparent; }
+ .stop-popup-icon { display:grid;place-items:center; flex:none; width:41px; height:41px; border-radius:12px; background:#e7f2e9; color:var(--green); }
+ .stop-popup-icon.parking { background:#e5eef7; color:#2d659a; }
+-.stop-popup-heading h3 { margin:2px 0 0; font-size:16px; font-weight:800; line-height:1.24; word-break:keep-all; overflow-wrap:anywhere; }
++.stop-popup-heading h3 { margin:2px 0 0; font-size:16px; font-weight:700; line-height:1.24; word-break:keep-all; overflow-wrap:anywhere; }
+ .stop-type { color:#6d8073; font-size:10px; font-weight:600; }
+ .stop-popup .stop-address { color:#586d60; font-size:12px; margin:8px 0 6px; }
+@@ -158,8 +163,8 @@ button { -webkit-tap-highlight-color: transparent; }
+ .stop-facts div { display:flex; align-items:baseline; justify-content:space-between; gap:10px; padding:4px 0; }
+ .stop-facts dt { color:#6c7d71; font-size:11px; white-space:nowrap; }
+-.stop-facts dd { text-align:right; font-size:12px; font-weight:650; margin:0; color:#293e31; }
++.stop-facts dd { text-align:right; font-size:12px; font-weight:600; margin:0; color:#293e31; }
+ .stop-forecast { margin-top:7px; padding:10px 11px; border-radius:11px; background:#e9f5eb; }
+-.stop-forecast .forecast-kicker { display:block; font-size:11px; color:#4a7959; font-weight:650; }
+-.stop-forecast strong { display:block;font-size:25px;font-weight:850;letter-spacing:-.05em;color:#1d5a38; margin:4px 0 2px; }
++.stop-forecast .forecast-kicker { display:block; font-size:11px; color:#4a7959; font-weight:600; }
++.stop-forecast strong { display:block;font-size:25px;font-weight:700;letter-spacing:-.05em;color:#1d5a38; margin:4px 0 2px; }
+ .stop-forecast strong small { display:inline; font-size:12px; margin-left:3px; }
+ .stop-forecast .forecast-note { display:block; font-size:10px; color:#6d8674; }
+@@ -170,24 +175,5 @@ button { -webkit-tap-highlight-color: transparent; }
+ .stop-nearby small,.stop-nearby span { font-size:10px; color:#657d8c; }
+ .stop-nearby b { font-size:12px; color:#2d5472; }
+-.guide-vehicle { display:grid;place-items:center;width:42px;height:42px;border-radius:50%;border:3px solid white;background:var(--green);color:white;box-shadow:0 3px 14px #153b2260,0 0 0 7px #07533d25; }
+-.guidance-preview { position:absolute; z-index:1100; bottom:35px; left:17px; width:min(338px,calc(100% - 34px)); background:#fff; color:var(--ink); border:1px solid #dce6dc; border-radius:18px; padding:14px; box-shadow:0 9px 34px #12392740; }
+-.guidance-head { display:flex;align-items:center;gap:9px; }
+-.guidance-icon { display:grid;place-items:center;background:#e5f0e7;color:var(--green);width:43px;height:43px;border-radius:12px;flex:none; }
+-.guidance-head small { color:#75877a;font-size:10px;font-weight:600; }
+-.guidance-head h3 { margin:1px 0 0;font-size:17px;font-weight:800; }
+-.guidance-close { margin-left:auto;border:0;background:transparent;color:#627b6a;font-size:25px;cursor:pointer;padding:0 5px; }
+-.guidance-data { display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:13px 0 10px;border-bottom:1px solid #e3ebe4;padding-bottom:10px; }
+-.guidance-data span { color:#577464;font-size:13px; }
+-.guidance-data small { display:block;font-size:10px;color:#74897b;margin-bottom:2px; }
+-.guidance-data b { font-size:25px;letter-spacing:-.055em;color:#214831; }
+-.guidance-slider-row { display:flex;align-items:center;gap:9px;font-size:11px;font-weight:650;color:#456a51; }
+-.guidance-slider-row > span { white-space:nowrap; }
+-.guidance-slider-row input { width:100%;accent-color:var(--green); }
+-.guidance-actions { display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:9px; }
+-.guidance-play,.guidance-end { font-size:12px; font-weight:750; padding:9px;border-radius:9px;border:1px solid #ccdcd0;cursor:pointer; }
+-.guidance-play { color:#fff;background:var(--green);border-color:var(--green); }
+-.guidance-end { color:#41694f;background:#f5f8f5; }
+-.guidance-note { display:block;color:#7b8c80;font-size:10px;margin-top:7px; }
+-.mobile-navigation-start { display:none; }
++.sheet-handle { display:none; }
+ @media (max-width: 750px) {
+   .header { height:54px;flex-basis:54px;padding:0 9px;gap:3px; }
+@@ -203,10 +189,12 @@ button { -webkit-tap-highlight-color: transparent; }
+   .mode-chooser-note{font-size:11px;margin:12px 5px 4px;}
+   .main:has(.results) { overflow:hidden; position:relative; }
+-  .main:has(.results) .map-area { order:-1; flex:1 1 auto; min-height:185px; }
+-  .main:has(.results) .panel { flex:0 0 min(49dvh,440px); max-height:min(49dvh,440px); border-radius:17px 17px 0 0; margin-top:0; padding-bottom:66px; position:relative; z-index:1001; box-shadow:0 -5px 18px #1a35252b; border-top:1px solid #d6e3d8; }
+-  .main:has(.results) .selected-summary .navigation-start { display:none; }
+-  .mobile-navigation-start { display:flex; align-items:center; justify-content:center; gap:8px; position:absolute; bottom:10px; left:12px; right:12px; width:calc(100% - 24px); z-index:1200; min-height:44px; padding:10px 14px; border:1px solid #ffffff85; border-radius:12px; background:var(--green); color:white; font-size:15px; font-weight:800; box-shadow:0 4px 14px #123d2c55; cursor:pointer; }
+-  .mobile-navigation-start svg:last-child { position:absolute;right:15px; }
+-  .mobile-navigation-start:disabled { background:#6b8e78; }
++  /* 결과 화면: 지도는 화면 전체, 결과 패널은 지도 위에 떠 있는 끌어올리는 시트 */
++  .main:has(.results) .map-area { position:absolute; inset:0; min-height:0; }
++  .main:has(.results) .panel { position:absolute; left:0; right:0; bottom:0; height:var(--sheet-h,46%); max-height:none; flex:none; margin:0; padding-top:0; padding-bottom:66px; border-radius:18px 18px 0 0; z-index:1001; overflow-y:auto; overscroll-behavior:contain; box-shadow:0 -6px 22px #1a35252e; border-top:1px solid #d6e3d8; transition:height .3s cubic-bezier(.2,.8,.2,1); }
++  .main:has(.results) .panel.dragging { transition:none; }
++  .sheet-handle { display:block; position:sticky; top:0; z-index:6; margin:0 -12px 6px; padding:9px 0 8px; background:var(--surface); cursor:grab; touch-action:none; }
++  .sheet-handle:active { cursor:grabbing; }
++  .sheet-handle span { display:block; width:40px; height:5px; margin:0 auto; border-radius:3px; background:#c2cec6; }
++  .sheet-handle:focus-visible span { background:var(--green); }
+   .results-places.places-inline .results-place-name{font-size:18px;}
+   .selected-scenery{height:125px;}.selected-summary-name{font-size:20px;}
+@@ -217,7 +205,30 @@ button { -webkit-tap-highlight-color: transparent; }
+   .leaflet-control-zoom.leaflet-bar { margin-top:8px;margin-left:8px; }.leaflet-control-zoom.leaflet-bar a { height:30px;width:30px;line-height:30px; }
+   .app-footer { padding:5px 9px; font-size:9px; gap:6px; }
+-  .guidance-preview { width:min(285px,calc(100% - 16px));bottom:14px;left:8px;padding:9px;border-radius:13px;z-index:1100; }
+-  .guidance-icon{width:32px;height:32px;border-radius:9px;}.guidance-head h3{font-size:14px;}.guidance-data{margin:7px 0 4px;padding-bottom:5px;}.guidance-data b{font-size:21px;}
+-  .guidance-actions{margin-top:5px;}.guidance-play,.guidance-end{padding:5px;font-size:11px;}.guidance-note{font-size:9px;margin-top:4px;}
+ }
+ @media (prefers-reduced-motion: reduce) { .mode-card,.mode-card-arrow,.route-card { transition:none; }.mode-card:hover { transform:none; } }
++
++/* ── 움직임: 과하지 않게, 조작에 반응하는 정도만 ── */
++/* 처음 화면 풍경 카드: 마우스를 올리면 사진이 약 3% 커짐 (사진을 ::after 로 한 겹 더 깔아 그것만 키움) */
++.mode-card { isolation:isolate; }
++.mode-card::after { content:""; position:absolute; inset:0; z-index:-1; background-image:inherit; background-size:cover; background-position:inherit; transition:transform .6s cubic-bezier(.2,.7,.2,1); }
++.mode-card:hover::after,.mode-card:focus-visible::after { transform:scale(1.03); }
++/* 경로를 바꿀 때 대표 사진 전환 */
++.selected-scenery > :not(.scenery-fade) { position:relative; z-index:1; }
++.scenery-fade { position:absolute; inset:0; z-index:0; border-radius:inherit; background-size:cover; background-position:center 58%; pointer-events:none; animation:scenery-out .45s ease forwards; }
++@keyframes scenery-out { to { opacity:0; } }
++/* 명소·주차장·주유소 팝업: 살짝 올라오며 나타남 */
++.leaflet-popup-content-wrapper,.leaflet-popup-tip-container { animation:popup-rise .22s cubic-bezier(.2,.8,.2,1); }
++@keyframes popup-rise { from { opacity:0; transform:translateY(8px); } }
++/* 경로 상세 보기·GPX 안내: 아래로 부드럽게 펼쳐짐 (높이 애니메이션은 지원 브라우저만, 나머지는 서서히 나타남) */
++.selected-score-details,.export-note { interpolate-size:allow-keywords; }
++.selected-score-details::details-content,.export-note::details-content { block-size:0; overflow:hidden; transition:block-size .3s cubic-bezier(.2,.8,.2,1),content-visibility .3s allow-discrete; }
++.selected-score-details[open]::details-content,.export-note[open]::details-content { block-size:auto; }
++.selected-score-details[open] > :not(summary),.export-note[open] > :not(summary) { animation:detail-in .3s ease; }
++@keyframes detail-in { from { opacity:0; transform:translateY(-4px); } }
++@media (prefers-reduced-motion: reduce) {
++  .mode-card::after,.selected-score-details::details-content,.export-note::details-content { transition:none; }
++  .mode-card:hover::after { transform:none; }
++  .scenery-fade,.leaflet-popup-content-wrapper,.leaflet-popup-tip-container,.selected-score-details[open] > *,.export-note[open] > * { animation:none; }
++  .scenery-fade { display:none; }
++  .main:has(.results) .panel { transition:none; }
++}
