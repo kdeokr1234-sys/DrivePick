@@ -1,0 +1,27 @@
+{
+  "base_archive": "DrivePick_Current_Routing_Source.zip",
+  "baseline": {
+    "server/east_entry.py": "d8528b51b2d113ff54abe35bdcc1c1d5a9a63c1c964d98c54bf84089ae8634fe",
+    "server/east_api.py": "6d2bb3536bf5a20fe05255771923b124728ef6f1881fd46ffdeeb9ac3e6d0c94",
+    "server/east_loops.py": "25e0140c7d07079bc5cbec8577df4ee7e4f6bbaeb03f004a613e45819812b7da",
+    "server/east_loop_options.py": "3cbb2dff197be404b808cbc5ec2e60f3869017d43a26f212234ae08a8c35deaa",
+    "server/drivepick_loop.py": "13332064fa32694e6be03b8ab144383ad2ce5bdddfd5f60de82bbca4d5e076d0",
+    "server/drivepick_fastapi_rf.py": "a3b19e3a05319223e25fb26bb93c60536b435fb36ba793232fe31f8c59177ea0",
+    "server/drivepick_preference.py": "e6665b8084b555825d827ef92465f317447634bde796ebdba703fb7dc664aaad",
+    "server/drivepick_rf.py": "f262b5b37e7cb8326d71e0d9a0da88e728f63b852c38f06648f73e81d1abdf9e",
+    "engine/east_engine.py": "e0f8b744b6a9a480bcdaa4a097f1e7c31db80c027a02cf2005b94028b0a79dad",
+    "engine/native.py": "b9f3fbb26e77e55b123358655b42c47f088dcffd5ee36f2262c279a9bca9133f",
+    "engine/native_search.cpp": "1d862697346725c11f99ea689fcf1a0771383759ab7cde3f4fe39f73abc92a2f"
+  },
+  "changes": {
+    "engine/east_engine.py": "f81528dc9bf1d321d0a0fd26cb7465da8d63b0df12c8fce08309fab60f8c08fc",
+    "engine/rf_east_features.py": "84d8d3ddb31b22b3fb7c7de1fa2435f719db0be7158b3297763960a3135030d9",
+    "server/drivepick_fastapi_rf.py": "eb04334d86573738cbd0c10cdbd4cdda7eb724cdfdc1dbe6a0d110d4d918b910",
+    "server/drivepick_rf_v2.py": "dda7a5a9c242e92a74a8042c1be1ab9f6f4ab21e2f6e21169efd37d98602dc6e",
+    "server/east_api.py": "a810b707bf42255329cbb138ee1766c991e5d5c70de0454fc4c2a7d1f0881585",
+    "server/rf_east_integration.py": "81949570da164f02f0d9cb6524578e618bcf1f47b3db0cf2bb1ddd2d26d321a5",
+    "server/rf_feedback_v2.py": "b469636a1c2e22e45795f014d8f0a74fd9e88911b9883258db38b853e9366b93",
+    "server/rf_server_v2.py": "86fa33cf1550862616e980556fe19a646fafe1709b9ba1312ec162354a86824c",
+    "server/rf_trainer_v2.py": "d03284507f50988a2e700cfc4e88e94af1f00744c34f7313b6a501a7f3462656"
+  }
+}

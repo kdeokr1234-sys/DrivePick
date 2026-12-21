@@ -1,0 +1,922 @@
+{
+  "source": "/mnt/data/seoul_segments_final.gpkg",
+  "n_segments": 381274,
+  "feature_order": [
+    "green_s",
+    "water_s",
+    "curve_s",
+    "tree_s",
+    "smooth_s",
+    "culture_s"
+  ],
+  "feature_zero_pct": {
+    "green_s": 22.63,
+    "water_s": 71.3,
+    "curve_s": 0.82,
+    "tree_s": 55.45,
+    "smooth_s": 0.0,
+    "culture_s": 84.51
+  },
+  "feature_missing": {
+    "green_s": 0,
+    "water_s": 0,
+    "curve_s": 0,
+    "tree_s": 0,
+    "smooth_s": 0,
+    "culture_s": 0
+  },
+  "training_n": 20000,
+  "models": {
+    "original_diag3": {
+      "cluster_sizes": [
+        56985,
+        203733,
+        120556
+      ],
+      "cluster_shares_pct": [
+        14.95,
+        53.43,
+        31.62
+      ],
+      "zero_only": {
+        "balanced_accuracy": 0.9058,
+        "accuracy": 0.9061,
+        "chance_balanced_accuracy": 0.3333
+      },
+      "cluster_mean_features": {
+        "0": {
+          "green_s": 0.5247,
+          "water_s": 0.1606,
+          "curve_s": 0.6471,
+          "tree_s": 0.2846,
+          "smooth_s": 0.5027,
+          "culture_s": 0.5635
+        },
+        "1": {
+          "green_s": 0.3944,
+          "water_s": 0.0003,
+          "curve_s": 0.6493,
+          "tree_s": 0.117,
+          "smooth_s": 0.5,
+          "culture_s": 0.0002
+        },
+        "2": {
+          "green_s": 0.3841,
+          "water_s": 0.4025,
+          "curve_s": 0.5915,
+          "tree_s": 0.2665,
+          "smooth_s": 0.5103,
+          "culture_s": 0.0001
+        }
+      },
+      "cluster_zero_pct": {
+        "0": {
+          "water_s": 70.21,
+          "tree_s": 35.43,
+          "culture_s": 0.0
+        },
+        "1": {
+          "water_s": 98.55,
+          "tree_s": 66.36,
+          "culture_s": 99.38
+        },
+        "2": {
+          "water_s": 25.77,
+          "tree_s": 46.47,
+          "culture_s": 99.31
+        }
+      },
+      "osm_highway_assoc": {
+        "cramers_v": 0.2591,
+        "chi2_p_value": 0.0,
+        "contingency_counts": {
+          "0": {
+            "living_street": 1183,
+            "other": 1226,
+            "primary": 6789,
+            "primary_link": 1656,
+            "residential": 30736,
+            "secondary": 5703,
+            "tertiary": 5684,
+            "trunk": 1837,
+            "trunk_link": 1387,
+            "unclassified": 784
+          },
+          "1": {
+            "living_street": 6685,
+            "other": 11331,
+            "primary": 4551,
+            "primary_link": 6051,
+            "residential": 139327,
+            "secondary": 6762,
+            "tertiary": 14912,
+            "trunk": 1332,
+            "trunk_link": 4514,
+            "unclassified": 8268
+          },
+          "2": {
+            "living_street": 907,
+            "other": 7370,
+            "primary": 15172,
+            "primary_link": 3817,
+            "residential": 45641,
+            "secondary": 17223,
+            "tertiary": 13717,
+            "trunk": 4748,
+            "trunk_link": 6063,
+            "unclassified": 5898
+          }
+        },
+        "per_cluster_pct": {
+          "0": {
+            "living_street": 2.08,
+            "other": 2.15,
+            "primary": 11.91,
+            "primary_link": 2.91,
+            "residential": 53.94,
+            "secondary": 10.01,
+            "tertiary": 9.97,
+            "trunk": 3.22,
+            "trunk_link": 2.43,
+            "unclassified": 1.38
+          },
+          "1": {
+            "living_street": 3.28,
+            "other": 5.56,
+            "primary": 2.23,
+            "primary_link": 2.97,
+            "residential": 68.39,
+            "secondary": 3.32,
+            "tertiary": 7.32,
+            "trunk": 0.65,
+            "trunk_link": 2.22,
+            "unclassified": 4.06
+          },
+          "2": {
+            "living_street": 0.75,
+            "other": 6.11,
+            "primary": 12.59,
+            "primary_link": 3.17,
+            "residential": 37.86,
+            "secondary": 14.29,
+            "tertiary": 11.38,
+            "trunk": 3.94,
+            "trunk_link": 5.03,
+            "unclassified": 4.89
+          }
+        }
+      },
+      "osm_road_rank_means": {
+        "0": 2.026,
+        "1": 1.572,
+        "2": 2.416
+      },
+      "osm_speed_est_means": {
+        "0": 23.21,
+        "1": 22.19,
+        "2": 25.45
+      },
+      "osm_tunnel_rates_pct": {
+        "0": 0.0,
+        "1": 1.04,
+        "2": 0.78
+      },
+      "dominant_zero_pattern": {
+        "columns": [
+          "water_s",
+          "tree_s",
+          "culture_s"
+        ],
+        "pattern_1_is_zero": "111",
+        "n": 138463,
+        "cluster_distribution_pct": [
+          0.0,
+          95.82,
+          4.18
+        ],
+        "nontrivial_clusters_gt5pct": 1
+      },
+      "geographic_grid_dominant_cluster_mean_share_pct": 65.72
+    },
+    "six_diag6": {
+      "cluster_sizes": [
+        39752,
+        139765,
+        31875,
+        63296,
+        56822,
+        49764
+      ],
+      "cluster_shares_pct": [
+        10.43,
+        36.66,
+        8.36,
+        16.6,
+        14.9,
+        13.05
+      ],
+      "zero_only": {
+        "balanced_accuracy": 0.7938,
+        "accuracy": 0.8755,
+        "chance_balanced_accuracy": 0.1667
+      },
+      "cluster_mean_features": {
+        "0": {
+          "green_s": 0.3833,
+          "water_s": 0.5379,
+          "curve_s": 0.5783,
+          "tree_s": 0.4209,
+          "smooth_s": 0.5283,
+          "culture_s": 0.0002
+        },
+        "1": {
+          "green_s": 0.4315,
+          "water_s": 0.0002,
+          "curve_s": 0.6493,
+          "tree_s": 0.0005,
+          "smooth_s": 0.5,
+          "culture_s": 0.0002
+        },
+        "2": {
+          "green_s": 0.3354,
+          "water_s": 0.0002,
+          "curve_s": 0.5263,
+          "tree_s": 0.4885,
+          "smooth_s": 0.5037,
+          "culture_s": 0.0002
+        },
+        "3": {
+          "green_s": 0.3129,
+          "water_s": 0.0004,
+          "curve_s": 0.6503,
+          "tree_s": 0.3724,
+          "smooth_s": 0.5,
+          "culture_s": 0.0002
+        },
+        "4": {
+          "green_s": 0.5247,
+          "water_s": 0.1604,
+          "curve_s": 0.647,
+          "tree_s": 0.2849,
+          "smooth_s": 0.5027,
+          "culture_s": 0.565
+        },
+        "5": {
+          "green_s": 0.4159,
+          "water_s": 0.5464,
+          "curve_s": 0.6438,
+          "tree_s": 0.0011,
+          "smooth_s": 0.5,
+          "culture_s": 0.0001
+        }
+      },
+      "cluster_zero_pct": {
+        "0": {
+          "water_s": 0.0,
+          "tree_s": 9.03,
+          "culture_s": 99.0
+        },
+        "1": {
+          "water_s": 98.93,
+          "tree_s": 96.48,
+          "culture_s": 99.44
+        },
+        "2": {
+          "water_s": 98.79,
+          "tree_s": 18.42,
+          "culture_s": 99.06
+        },
+        "3": {
+          "water_s": 98.24,
+          "tree_s": 0.0,
+          "culture_s": 99.14
+        },
+        "4": {
+          "water_s": 70.25,
+          "tree_s": 35.33,
+          "culture_s": 0.0
+        },
+        "5": {
+          "water_s": 0.0,
+          "tree_s": 94.52,
+          "culture_s": 99.53
+        }
+      },
+      "osm_highway_assoc": {
+        "cramers_v": 0.2418,
+        "chi2_p_value": 0.0,
+        "contingency_counts": {
+          "0": {
+            "living_street": 156,
+            "other": 1810,
+            "primary": 4752,
+            "primary_link": 1995,
+            "residential": 15931,
+            "secondary": 5582,
+            "tertiary": 4629,
+            "trunk": 1949,
+            "trunk_link": 2574,
+            "unclassified": 374
+          },
+          "1": {
+            "living_street": 5717,
+            "other": 9189,
+            "primary": 3833,
+            "primary_link": 2587,
+            "residential": 90927,
+            "secondary": 5553,
+            "tertiary": 10189,
+            "trunk": 1205,
+            "trunk_link": 2782,
+            "unclassified": 7783
+          },
+          "2": {
+            "living_street": 158,
+            "other": 153,
+            "primary": 9098,
+            "primary_link": 363,
+            "residential": 7349,
+            "secondary": 9257,
+            "tertiary": 4040,
+            "trunk": 1280,
+            "trunk_link": 61,
+            "unclassified": 116
+          },
+          "3": {
+            "living_street": 959,
+            "other": 2140,
+            "primary": 674,
+            "primary_link": 3474,
+            "residential": 48143,
+            "secondary": 1012,
+            "tertiary": 4614,
+            "trunk": 115,
+            "trunk_link": 1742,
+            "unclassified": 423
+          },
+          "4": {
+            "living_street": 1183,
+            "other": 1226,
+            "primary": 6772,
+            "primary_link": 1641,
+            "residential": 30651,
+            "secondary": 5696,
+            "tertiary": 5678,
+            "trunk": 1834,
+            "trunk_link": 1377,
+            "unclassified": 764
+          },
+          "5": {
+            "living_street": 602,
+            "other": 5409,
+            "primary": 1383,
+            "primary_link": 1464,
+            "residential": 22703,
+            "secondary": 2588,
+            "tertiary": 5163,
+            "trunk": 1534,
+            "trunk_link": 3428,
+            "unclassified": 5490
+          }
+        },
+        "per_cluster_pct": {
+          "0": {
+            "living_street": 0.39,
+            "other": 4.55,
+            "primary": 11.95,
+            "primary_link": 5.02,
+            "residential": 40.08,
+            "secondary": 14.04,
+            "tertiary": 11.64,
+            "trunk": 4.9,
+            "trunk_link": 6.48,
+            "unclassified": 0.94
+          },
+          "1": {
+            "living_street": 4.09,
+            "other": 6.57,
+            "primary": 2.74,
+            "primary_link": 1.85,
+            "residential": 65.06,
+            "secondary": 3.97,
+            "tertiary": 7.29,
+            "trunk": 0.86,
+            "trunk_link": 1.99,
+            "unclassified": 5.57
+          },
+          "2": {
+            "living_street": 0.5,
+            "other": 0.48,
+            "primary": 28.54,
+            "primary_link": 1.14,
+            "residential": 23.06,
+            "secondary": 29.04,
+            "tertiary": 12.67,
+            "trunk": 4.02,
+            "trunk_link": 0.19,
+            "unclassified": 0.36
+          },
+          "3": {
+            "living_street": 1.52,
+            "other": 3.38,
+            "primary": 1.06,
+            "primary_link": 5.49,
+            "residential": 76.06,
+            "secondary": 1.6,
+            "tertiary": 7.29,
+            "trunk": 0.18,
+            "trunk_link": 2.75,
+            "unclassified": 0.67
+          },
+          "4": {
+            "living_street": 2.08,
+            "other": 2.16,
+            "primary": 11.92,
+            "primary_link": 2.89,
+            "residential": 53.94,
+            "secondary": 10.02,
+            "tertiary": 9.99,
+            "trunk": 3.23,
+            "trunk_link": 2.42,
+            "unclassified": 1.34
+          },
+          "5": {
+            "living_street": 1.21,
+            "other": 10.87,
+            "primary": 2.78,
+            "primary_link": 2.94,
+            "residential": 45.62,
+            "secondary": 5.2,
+            "tertiary": 10.37,
+            "trunk": 3.08,
+            "trunk_link": 6.89,
+            "unclassified": 11.03
+          }
+        }
+      },
+      "osm_road_rank_means": {
+        "0": 2.449,
+        "1": 1.61,
+        "2": 2.777,
+        "3": 1.484,
+        "4": 2.026,
+        "5": 2.15
+      },
+      "osm_speed_est_means": {
+        "0": 25.59,
+        "1": 22.57,
+        "2": 23.95,
+        "3": 21.37,
+        "4": 23.21,
+        "5": 26.23
+      },
+      "osm_tunnel_rates_pct": {
+        "0": 0.0,
+        "1": 1.51,
+        "2": 2.95,
+        "3": 0.0,
+        "4": 0.0,
+        "5": 0.0
+      },
+      "dominant_zero_pattern": {
+        "columns": [
+          "water_s",
+          "tree_s",
+          "culture_s"
+        ],
+        "pattern_1_is_zero": "111",
+        "n": 138463,
+        "cluster_distribution_pct": [
+          0.0,
+          95.83,
+          4.17,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "nontrivial_clusters_gt5pct": 1
+      },
+      "retraining_ari": {
+        "pairwise": [
+          0.9986,
+          0.939,
+          0.9383
+        ],
+        "mean": 0.9586
+      },
+      "geographic_grid_dominant_cluster_mean_share_pct": 52.77
+    },
+    "candidate_spherical4": {
+      "cluster_sizes": [
+        148937,
+        46147,
+        106417,
+        79773
+      ],
+      "cluster_shares_pct": [
+        39.06,
+        12.1,
+        27.91,
+        20.92
+      ],
+      "zero_only": {
+        "balanced_accuracy": 0.5269,
+        "accuracy": 0.5713,
+        "chance_balanced_accuracy": 0.25
+      },
+      "cluster_mean_features": {
+        "0": {
+          "green_s": 0.4343,
+          "water_s": 0.1358,
+          "curve_s": 0.5336,
+          "tree_s": 0.4168,
+          "smooth_s": 0.5057,
+          "culture_s": 0.2028
+        },
+        "1": {
+          "green_s": 0.4193,
+          "water_s": 0.7356,
+          "curve_s": 0.6452,
+          "tree_s": 0.0505,
+          "smooth_s": 0.5118,
+          "culture_s": 0.0141
+        },
+        "2": {
+          "green_s": 0.1139,
+          "water_s": 0.0223,
+          "curve_s": 0.6603,
+          "tree_s": 0.0584,
+          "smooth_s": 0.5002,
+          "culture_s": 0.0061
+        },
+        "3": {
+          "green_s": 0.7573,
+          "water_s": 0.015,
+          "curve_s": 0.7642,
+          "tree_s": 0.0198,
+          "smooth_s": 0.4998,
+          "culture_s": 0.0083
+        }
+      },
+      "cluster_zero_pct": {
+        "0": {
+          "water_s": 70.58,
+          "tree_s": 26.54,
+          "culture_s": 67.15
+        },
+        "1": {
+          "water_s": 0.0,
+          "tree_s": 72.39,
+          "culture_s": 94.58
+        },
+        "2": {
+          "water_s": 88.72,
+          "tree_s": 66.93,
+          "culture_s": 96.53
+        },
+        "3": {
+          "water_s": 90.65,
+          "tree_s": 84.31,
+          "culture_s": 95.03
+        }
+      },
+      "osm_highway_assoc": {
+        "cramers_v": 0.2331,
+        "chi2_p_value": 0.0,
+        "contingency_counts": {
+          "0": {
+            "living_street": 2968,
+            "other": 5539,
+            "primary": 18683,
+            "primary_link": 6136,
+            "residential": 69234,
+            "secondary": 19866,
+            "tertiary": 17373,
+            "trunk": 4044,
+            "trunk_link": 3461,
+            "unclassified": 1633
+          },
+          "1": {
+            "living_street": 248,
+            "other": 4146,
+            "primary": 2424,
+            "primary_link": 1355,
+            "residential": 18662,
+            "secondary": 3156,
+            "tertiary": 5095,
+            "trunk": 2619,
+            "trunk_link": 4115,
+            "unclassified": 4327
+          },
+          "2": {
+            "living_street": 3198,
+            "other": 3995,
+            "primary": 3131,
+            "primary_link": 2262,
+            "residential": 79572,
+            "secondary": 3204,
+            "tertiary": 5871,
+            "trunk": 676,
+            "trunk_link": 1604,
+            "unclassified": 2904
+          },
+          "3": {
+            "living_street": 2361,
+            "other": 6247,
+            "primary": 2274,
+            "primary_link": 1771,
+            "residential": 48236,
+            "secondary": 3462,
+            "tertiary": 5974,
+            "trunk": 578,
+            "trunk_link": 2784,
+            "unclassified": 6086
+          }
+        },
+        "per_cluster_pct": {
+          "0": {
+            "living_street": 1.99,
+            "other": 3.72,
+            "primary": 12.54,
+            "primary_link": 4.12,
+            "residential": 46.49,
+            "secondary": 13.34,
+            "tertiary": 11.66,
+            "trunk": 2.72,
+            "trunk_link": 2.32,
+            "unclassified": 1.1
+          },
+          "1": {
+            "living_street": 0.54,
+            "other": 8.98,
+            "primary": 5.25,
+            "primary_link": 2.94,
+            "residential": 40.44,
+            "secondary": 6.84,
+            "tertiary": 11.04,
+            "trunk": 5.68,
+            "trunk_link": 8.92,
+            "unclassified": 9.38
+          },
+          "2": {
+            "living_street": 3.01,
+            "other": 3.75,
+            "primary": 2.94,
+            "primary_link": 2.13,
+            "residential": 74.77,
+            "secondary": 3.01,
+            "tertiary": 5.52,
+            "trunk": 0.64,
+            "trunk_link": 1.51,
+            "unclassified": 2.73
+          },
+          "3": {
+            "living_street": 2.96,
+            "other": 7.83,
+            "primary": 2.85,
+            "primary_link": 2.22,
+            "residential": 60.47,
+            "secondary": 4.34,
+            "tertiary": 7.49,
+            "trunk": 0.72,
+            "trunk_link": 3.49,
+            "unclassified": 7.63
+          }
+        }
+      },
+      "osm_road_rank_means": {
+        "0": 2.177,
+        "1": 2.371,
+        "2": 1.462,
+        "3": 1.727
+      },
+      "osm_speed_est_means": {
+        "0": 23.34,
+        "1": 27.47,
+        "2": 21.67,
+        "3": 23.34
+      },
+      "osm_tunnel_rates_pct": {
+        "0": 0.72,
+        "1": 0.0,
+        "2": 1.86,
+        "3": 0.0
+      },
+      "dominant_zero_pattern": {
+        "columns": [
+          "water_s",
+          "tree_s",
+          "culture_s"
+        ],
+        "pattern_1_is_zero": "111",
+        "n": 138463,
+        "cluster_distribution_pct": [
+          13.7,
+          0.0,
+          44.21,
+          42.08
+        ],
+        "nontrivial_clusters_gt5pct": 3
+      },
+      "retraining_ari": {
+        "pairwise": [
+          0.9581,
+          0.9698,
+          0.9801
+        ],
+        "mean": 0.9693
+      },
+      "geographic_grid_dominant_cluster_mean_share_pct": 51.71
+    },
+    "final_spherical3": {
+      "cluster_sizes": [
+        100866,
+        76303,
+        204105
+      ],
+      "cluster_shares_pct": [
+        26.45,
+        20.01,
+        53.53
+      ],
+      "zero_only": {
+        "balanced_accuracy": 0.4905,
+        "accuracy": 0.6299,
+        "chance_balanced_accuracy": 0.3333
+      },
+      "cluster_mean_features": {
+        "0": {
+          "green_s": 0.1114,
+          "water_s": 0.0186,
+          "curve_s": 0.6706,
+          "tree_s": 0.0569,
+          "smooth_s": 0.4999,
+          "culture_s": 0.0056
+        },
+        "1": {
+          "green_s": 0.761,
+          "water_s": 0.0128,
+          "curve_s": 0.7704,
+          "tree_s": 0.0188,
+          "smooth_s": 0.4997,
+          "culture_s": 0.0073
+        },
+        "2": {
+          "green_s": 0.4275,
+          "water_s": 0.269,
+          "curve_s": 0.5588,
+          "tree_s": 0.3186,
+          "smooth_s": 0.507,
+          "culture_s": 0.152
+        }
+      },
+      "cluster_zero_pct": {
+        "0": {
+          "water_s": 89.72,
+          "tree_s": 67.11,
+          "culture_s": 96.67
+        },
+        "1": {
+          "water_s": 91.35,
+          "tree_s": 84.7,
+          "culture_s": 95.31
+        },
+        "2": {
+          "water_s": 54.71,
+          "tree_s": 38.75,
+          "culture_s": 74.45
+        }
+      },
+      "osm_highway_assoc": {
+        "cramers_v": 0.2315,
+        "chi2_p_value": 0.0,
+        "contingency_counts": {
+          "0": {
+            "living_street": 3069,
+            "other": 3864,
+            "primary": 2873,
+            "primary_link": 2200,
+            "residential": 75572,
+            "secondary": 2971,
+            "tertiary": 5409,
+            "trunk": 608,
+            "trunk_link": 1544,
+            "unclassified": 2756
+          },
+          "1": {
+            "living_street": 2219,
+            "other": 6037,
+            "primary": 1908,
+            "primary_link": 1703,
+            "residential": 46378,
+            "secondary": 3306,
+            "tertiary": 5598,
+            "trunk": 511,
+            "trunk_link": 2653,
+            "unclassified": 5990
+          },
+          "2": {
+            "living_street": 3487,
+            "other": 10026,
+            "primary": 21731,
+            "primary_link": 7621,
+            "residential": 93754,
+            "secondary": 23411,
+            "tertiary": 23306,
+            "trunk": 6798,
+            "trunk_link": 7767,
+            "unclassified": 6204
+          }
+        },
+        "per_cluster_pct": {
+          "0": {
+            "living_street": 3.04,
+            "other": 3.83,
+            "primary": 2.85,
+            "primary_link": 2.18,
+            "residential": 74.92,
+            "secondary": 2.95,
+            "tertiary": 5.36,
+            "trunk": 0.6,
+            "trunk_link": 1.53,
+            "unclassified": 2.73
+          },
+          "1": {
+            "living_street": 2.91,
+            "other": 7.91,
+            "primary": 2.5,
+            "primary_link": 2.23,
+            "residential": 60.78,
+            "secondary": 4.33,
+            "tertiary": 7.34,
+            "trunk": 0.67,
+            "trunk_link": 3.48,
+            "unclassified": 7.85
+          },
+          "2": {
+            "living_street": 1.71,
+            "other": 4.91,
+            "primary": 10.65,
+            "primary_link": 3.73,
+            "residential": 45.93,
+            "secondary": 11.47,
+            "tertiary": 11.42,
+            "trunk": 3.33,
+            "trunk_link": 3.81,
+            "unclassified": 3.04
+          }
+        }
+      },
+      "osm_road_rank_means": {
+        "0": 1.46,
+        "1": 1.714,
+        "2": 2.199
+      },
+      "osm_speed_est_means": {
+        "0": 21.67,
+        "1": 23.3,
+        "2": 24.24
+      },
+      "osm_tunnel_rates_pct": {
+        "0": 1.9,
+        "1": 0.0,
+        "2": 0.56
+      },
+      "dominant_zero_pattern": {
+        "columns": [
+          "water_s",
+          "tree_s",
+          "culture_s"
+        ],
+        "pattern_1_is_zero": "111",
+        "n": 138463,
+        "cluster_distribution_pct": [
+          42.55,
+          40.89,
+          16.56
+        ],
+        "nontrivial_clusters_gt5pct": 3
+      },
+      "retraining_ari": {
+        "pairwise": [
+          0.9633,
+          0.962,
+          0.9838
+        ],
+        "mean": 0.9697
+      },
+      "geographic_grid_dominant_cluster_mean_share_pct": 59.04
+    }
+  },
+  "geographic_check": {
+    "crs": 5186,
+    "sample_valid": 13000,
+    "bounds_lonlat": [
+      126.7583,
+      37.4099,
+      127.19,
+      37.7001
+    ],
+    "map": "gmm_spatial_clusters.png"
+  }
+}

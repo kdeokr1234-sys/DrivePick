@@ -1,0 +1,13 @@
+{
+  "synthetic_ratings": 60,
+  "candidates": 3,
+  "repetitions": 40,
+  "sync_training_ms": 446.467,
+  "disk_per_request_median_ms": 16.388,
+  "memory_cached_median_ms": 5.867,
+  "warm_rf_reduction_percent": 64.2,
+  "background_submit_ms": 1.879,
+  "same_predictions": true,
+  "same_validation": true,
+  "validation_passed": true
+}
